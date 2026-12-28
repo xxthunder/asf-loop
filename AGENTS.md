@@ -29,6 +29,12 @@ one backlog item through the closed loop. The design and the work are in the
 
 - **Gate**: `scripts/gate`, which the CI runs too
 
+## Integration
+
+Until [ASFL-001](docs/backlog/asfl-001.md) is Done, code reaches `develop` by a fast-forward without
+a pull request: rebase the feature branch onto `develop`, run the gate, and push on green, without
+force. After that, code goes through a pull request.
+
 ## Agent skills
 
 ### Issue tracker
@@ -40,8 +46,8 @@ Issues, specs and tickets are backlog items in `docs/backlog/`, prefix `ASFL`. S
 ## Working here
 
 - Test first: a change starts with a failing test.
-- Code goes through a pull request into `develop`, from a feature branch
-  `feature/<ITEM-ID>-<slug>`; history stays linear (rebase, no merge commits).
+- Code is written on a feature branch `feature/<ITEM-ID>-<slug>`; history stays linear (rebase, no
+  merge commits).
 - Backlog and docs changes go straight onto `develop`.
 - Everything here is English: code, comments, docs, backlog, commit messages.
 - Commit messages follow Conventional Commits and name the item ID.
