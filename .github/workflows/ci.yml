@@ -22,4 +22,7 @@ jobs:
           node-version: 24
           cache: npm
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          # backlog.py has no dependencies, so there is nothing to cache.
+          enable-cache: false
       - run: scripts/gate
