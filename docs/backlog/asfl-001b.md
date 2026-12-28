@@ -32,3 +32,15 @@ What an agent can write, the worktree and the git directory included, is not tru
 - [ ] The body of the pull request has the sections Item, What changes, Tests, Your steps and Open, in this order. Tests states the gate's command and result as the script saw them; Open names the CI checks the run did not wait for
 - [ ] A git hook or git configuration planted by an agent has no effect when the script commits, folds and pushes; a test covers it
 - [ ] The log of every agent is kept, and the command says where, also at a stop
+
+## Scope decisions
+
+Decided while the item was built, on 2026-12-28:
+
+- **The gate runs on a fresh checkout of the commit**, not in the worktree. A file that is uncommitted or ignored cannot make it green, and the commit it was green on is the one that is pushed. The price is that a gate installs its dependencies on every run.
+- **After the first agent has started, the script's own git works in a clone that no sandbox mounts.** From the repository it only fetches the work, which runs no hook and no program from the configuration there. So settings in the repository's own git configuration, such as `core.sshCommand`, do not count for the delivery.
+- **Changes an agent leaves uncommitted are committed inside the sandbox** and belong to the work.
+- **A run whose work changes `.sandcastle/.env` stops.** Sandcastle fills the variables that file names from the environment outside, so an agent could bring a key of the author into the sandbox of the gate.
+- **The run also stops when an agent leaves its branch behind or when nothing is left to deliver**: the gate is green on the untouched base, so it cannot notice lost work.
+- **The implementer's answer holds the commit message**, and its text is the section What changes, quoted, so that it cannot imitate the sections the script writes.
+- **The script reads the agent's answer itself.** Sandcastle's structured output works only with its `run()`, which opens a sandbox for every call, and knows one tag, not a choice of two.
