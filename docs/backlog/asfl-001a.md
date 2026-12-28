@@ -1,5 +1,5 @@
 ---
-status: Open
+status: In Progress
 priority: Medium
 component: "the command, the test setup, the gate and the CI"
 ---
