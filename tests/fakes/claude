@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+// Stands in for Claude Code: the first call plays the tester, the second one the implementer.
+// Target copies it to <root>/fakes and writes what each of them does to <root>/agents.json.
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = join(import.meta.dirname, "..");
+const role = existsSync(join(root, "tester.prompt")) ? "implementer" : "tester";
+if (existsSync(join(root, `${role}.prompt`))) throw new Error("a third agent was started");
+const agent = JSON.parse(readFileSync(join(root, "agents.json"), "utf8"))[role];
+
+const print = (line) => console.log(JSON.stringify(line));
+const say = (text) => print({ type: "assistant", message: { content: [{ type: "text", text }] } });
+
+writeFileSync(join(root, `${role}.prompt`), readFileSync(0, "utf8"));
+appendFileSync(join(root, "events"), `${role}\n`);
+print({ type: "system", subtype: "init", session_id: "00000000-0000-4000-8000-000000000000" });
+say(`I am the ${role}.\n`);
+// The work shares no stream with this process: it would keep it open after this process was killed.
+const work = spawnSync("sh", ["-e", "-c", agent.work], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
+if (work.status !== 0) {
+  throw new Error(`the prepared work of the ${role} ended with ${work.status}: ${work.stderr}`);
+}
+if (agent.limit === undefined) {
+  say(agent.says);
+  print({ type: "result", subtype: "success", is_error: false, result: agent.says });
+} else {
+  print({ type: "result", subtype: "success", is_error: true, result: agent.limit });
+}
+process.exitCode = agent.exitCode;

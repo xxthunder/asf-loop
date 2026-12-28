@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for the connection to github.com: runs git's command, which is the last argument, in the
+# folder that holds the remote at the path it has there.
+for command; do :; done
+cd "$(dirname "$0")/../github.com" && exec sh -c "$command"

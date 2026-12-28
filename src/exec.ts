@@ -16,6 +16,11 @@ export function exec(command: string, args: readonly string[], cwd?: string): st
   return result.stdout;
 }
 
+/** What an error says. */
+export function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /** Runs git in a directory, without the hooks of the repository. */
 export function git(dir: string, ...args: string[]): string {
   return exec("git", ["-C", dir, "-c", `core.hooksPath=${devNull}`, ...args]).trimEnd();

@@ -1,14 +1,21 @@
-import { existsSync, mkdtempSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BACKLOG, type Item, readItem, startItem } from "./backlog.ts";
 import { git } from "./exec.ts";
+import { remove, removeIfEmpty } from "./files.ts";
 import { readDelivery, readGate } from "./rules.ts";
 
 /** What the steps after the start work with. */
 export interface Run {
+  /** The author's repository. */
+  readonly repo: string;
+  readonly originUrl: string;
+  readonly defaultBranch: string;
   readonly item: Item;
   readonly branch: string;
+  /** The commit the branch starts from. */
+  readonly base: string;
   readonly worktree: string;
   readonly gate: string;
   readonly delivery: ReturnType<typeof readDelivery>;
@@ -20,6 +27,7 @@ export interface Run {
  */
 export function start(itemId: string, repoPath: string): Run {
   const repo = git(repoPath, "rev-parse", "--show-toplevel");
+  const originUrl = git(repo, "remote", "get-url", "origin");
   const { defaultBranch, tip } = readRemote(repo);
   git(repo, "fetch", "--quiet", "--no-tags", "origin", defaultBranch);
   return inCheckout(repo, tip, (checkout) => {
@@ -30,15 +38,15 @@ export function start(itemId: string, repoPath: string): Run {
     const worktree = join(`${repo}.worktrees`, item.id.toLowerCase());
     refuseLeftovers(repo, item.id, worktree);
     if (item.status === "Open") commitPull(checkout, item);
-    const baseCommit = git(checkout, "rev-parse", "HEAD");
+    const base = git(checkout, "rev-parse", "HEAD");
     try {
-      git(repo, "worktree", "add", "--quiet", "--no-track", "-b", branch, worktree, baseCommit);
-      if (baseCommit !== tip) git(repo, "push", "--quiet", "origin", `${baseCommit}:refs/heads/${defaultBranch}`);
+      git(repo, "worktree", "add", "--quiet", "--no-track", "-b", branch, worktree, base);
+      if (base !== tip) git(repo, "push", "--quiet", "origin", `${base}:refs/heads/${defaultBranch}`);
     } catch (error) {
       removeWork(repo, branch, worktree);
       throw error;
     }
-    return { item, branch, worktree, gate, delivery };
+    return { repo, originUrl, defaultBranch, item, branch, base, worktree, gate, delivery };
   });
 }
 
@@ -78,7 +86,7 @@ function inCheckout<T>(repo: string, commit: string, use: (checkout: string) => 
       git(repo, "worktree", "remove", "--force", checkout);
     }
   } finally {
-    rmSync(folder, { recursive: true, force: true });
+    remove(folder);
   }
 }
 
@@ -92,8 +100,7 @@ function commitPull(checkout: string, item: Item): void {
 function removeWork(repo: string, branch: string, worktree: string): void {
   if (existsSync(worktree)) {
     git(repo, "worktree", "remove", "--force", worktree);
-    const folder = dirname(worktree);
-    if (readdirSync(folder).length === 0) rmdirSync(folder);
+    removeIfEmpty(dirname(worktree));
   }
   if (git(repo, "for-each-ref", `refs/heads/${branch}`) !== "") git(repo, "branch", "--quiet", "-D", branch);
 }

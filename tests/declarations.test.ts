@@ -1,71 +1,68 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { GREEN, Target } from "./target.ts";
+import { gate, Target } from "./target.ts";
 
-const NAMED = "#!/bin/sh\ntouch named-gate-ran\n";
 const RED = "#!/bin/sh\nexit 1\n";
 const CLOSED_LOOP = "# Rules\n\n## Closed loop\n\n- **Gate**: `checks/all`, run from the root, not `make`\n";
 
 test("the gate the Gate line names runs instead of scripts/gate", (t) => {
   // Arrange
-  const target = new Target(t, { files: { "AGENTS.md": CLOSED_LOOP, "checks/all": NAMED, "scripts/gate": RED } });
+  const target = new Target(t, { files: { "AGENTS.md": CLOSED_LOOP, "checks/all": gate(), "scripts/gate": RED } });
 
   // Act
-  const { output } = target.run(["ABC-001", target.repo]);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
-  assert.match(output, /gate is green/);
-  assert.ok(existsSync(join(target.worktree("ABC-001"), "named-gate-ran")));
+  assert.equal(exitCode, 0, output);
 });
 
 test("the lines come from CLAUDE.md where there is no AGENTS.md", (t) => {
   // Arrange
-  const target = new Target(t, { files: { "CLAUDE.md": CLOSED_LOOP, "checks/all": NAMED } });
+  const target = new Target(t, { files: { "CLAUDE.md": CLOSED_LOOP, "checks/all": gate() } });
 
   // Act
-  const { output } = target.run(["ABC-001", target.repo]);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
-  assert.match(output, /gate is green/);
+  assert.equal(exitCode, 0, output);
 });
 
 test("CLAUDE.md names nothing where there is an AGENTS.md", (t) => {
   // Arrange
   const target = new Target(t, {
-    files: { "AGENTS.md": "# Rules\n", "CLAUDE.md": CLOSED_LOOP, "checks/all": RED, "scripts/gate": GREEN },
+    files: { "AGENTS.md": "# Rules\n", "CLAUDE.md": CLOSED_LOOP, "checks/all": RED, "scripts/gate": gate() },
   });
 
   // Act
-  const { output } = target.run(["ABC-001", target.repo]);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
-  assert.match(output, /gate is green/);
+  assert.equal(exitCode, 0, output);
 });
 
 test("a Gate line in another section names nothing", (t) => {
   // Arrange
   const rules = "# Rules\n\n## Closed loop\n\nNo gate here.\n\n## Farm\n\n- **Gate**: `checks/all`\n";
-  const target = new Target(t, { files: { "AGENTS.md": rules, "checks/all": RED, "scripts/gate": GREEN } });
+  const target = new Target(t, { files: { "AGENTS.md": rules, "checks/all": RED, "scripts/gate": gate() } });
 
   // Act
-  const { output } = target.run(["ABC-001", target.repo]);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
-  assert.match(output, /gate is green/);
+  assert.equal(exitCode, 0, output);
 });
 
 test("the delivery pull-request is accepted", (t) => {
   // Arrange
   const rules = "# Rules\n\n## Integration\n\n- **Delivery**: `pull-request`\n";
-  const target = new Target(t, { files: { "AGENTS.md": rules, "scripts/gate": GREEN } });
+  const target = new Target(t, { files: { "AGENTS.md": rules, "scripts/gate": gate() } });
 
   // Act
-  const { output } = target.run(["ABC-001", target.repo]);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
-  assert.match(output, /delivery: pull-request.*gate is green/s);
+  assert.match(output, /delivery: pull-request/);
+  assert.equal(exitCode, 0, output);
 });
 
 test("a repository without a Delivery line is delivered to by pull request", (t) => {
@@ -73,10 +70,12 @@ test("a repository without a Delivery line is delivered to by pull request", (t)
   const target = new Target(t);
 
   // Act
-  const { output } = target.run(["ABC-001", target.repo]);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
+  assert.equal(exitCode, 0, output);
   assert.match(output, /delivery: pull-request/);
+  assert.equal(target.pullRequests().length, 1);
 });
 
 test("the item and the lines count as the remote's default branch has them, not as the checkout does", (t) => {
@@ -90,17 +89,18 @@ test("the item and the lines count as the remote's default branch has them, not 
   target.git("commit", "-q", "-m", "only here");
 
   // Act
-  const { output } = target.run(["ABC-001", target.repo]);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
-  assert.match(output, /gate: scripts\/gate, delivery: pull-request.*gate is green/s);
+  assert.match(output, /gate: scripts\/gate, delivery: pull-request/);
+  assert.equal(exitCode, 0, output);
 });
 
 test("a change on the remote counts that the local repository has not fetched yet", (t) => {
   // Arrange
   const target = new Target(t);
   target.write("AGENTS.md", CLOSED_LOOP);
-  target.write("checks/all", NAMED);
+  target.write("checks/all", gate());
   target.git("add", ".");
   target.git("commit", "-q", "-m", "name the gate");
   target.git("push", "-q");
@@ -108,20 +108,21 @@ test("a change on the remote counts that the local repository has not fetched ye
   target.git("update-ref", "refs/remotes/origin/develop", "HEAD");
 
   // Act
-  const { output } = target.run(["ABC-001", target.repo]);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
-  assert.match(output, /gate: checks\/all.*gate is green/s);
+  assert.match(output, /gate: checks\/all/);
+  assert.equal(exitCode, 0, output);
 });
 
 test("a code block in the section does not end it", (t) => {
   // Arrange
   const rules = "## Closed loop\n\n```sh\n# prepare\nmake\n```\n\n- **Gate**: `checks/all`\n";
-  const target = new Target(t, { files: { "AGENTS.md": rules, "checks/all": NAMED } });
+  const target = new Target(t, { files: { "AGENTS.md": rules, "checks/all": gate() } });
 
   // Act
-  const { output } = target.run(["ABC-001", target.repo]);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
-  assert.match(output, /gate is green/);
+  assert.equal(exitCode, 0, output);
 });

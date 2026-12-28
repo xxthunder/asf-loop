@@ -2,7 +2,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { exec } from "./exec.ts";
 
-const SCRIPTS = join(
+/** The scripts of the plugin, from a copy no agent works in. */
+export const SCRIPTS = join(
   import.meta.dirname,
   "../vendor/xxthunder-agentic-skills/plugins/xxthunder-dev-skills/scripts",
 );
@@ -11,6 +12,8 @@ export const BACKLOG = "docs/backlog";
 
 export interface Item {
   readonly id: string;
+  /** Its path in the repository. */
+  readonly file: string;
   readonly status: string;
   readonly title: string;
 }
@@ -24,7 +27,7 @@ export function readItem(checkout: string, id: string): Item {
   if (status !== "Open" && status !== "In Progress") {
     throw new Error(`${found} is ${status}, neither Open nor In Progress`);
   }
-  return { id: found, status, title };
+  return { id: found, file: `${BACKLOG}/${found.toLowerCase()}.md`, status, title };
 }
 
 /** Read from the file names, because `backlog.py show` does not tell an epic. */

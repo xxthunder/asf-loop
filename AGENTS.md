@@ -12,8 +12,9 @@ one backlog item through the closed loop. The design and the work are in the
 - `tests/`: they run the command against a throwaway repository with a local bare remote and look only
   at what it leaves behind. Internal functions have no tests of their own. The tests switch the
   sandbox off with `ASF_LOOP_SANDBOX=off`.
-- `vendor/xxthunder-agentic-skills`: a submodule, for its `backlog.py`. The command runs that copy,
-  which no agent works in.
+- `prompts/`: the prompt of each agent, a file of its own.
+- `vendor/xxthunder-agentic-skills`: a submodule, for its `backlog.py` and `host.py`. The command runs
+  that copy, which no agent works in.
 
 ## Design rules
 

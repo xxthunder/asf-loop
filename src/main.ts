@@ -1,12 +1,24 @@
 #!/usr/bin/env node
-import { checkBase } from "./base.ts";
+import { existsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { SandboxProvider } from "@ai-hero/sandcastle";
+import { build } from "./build.ts";
+import { DeliveryClone } from "./clone.ts";
+import { evidence } from "./evidence.ts";
+import { reason } from "./exec.ts";
+import { remove, removeIfEmpty } from "./files.ts";
+import { deliver } from "./pull-request.ts";
 import { sandboxProvider } from "./sandbox.ts";
 import { type Run, start } from "./start.ts";
 
+const EXIT_DELIVERED = 0;
 const EXIT_STOPPED = 1;
 const EXIT_NOT_STARTED = 2;
 
-process.exitCode = await main(process.argv.slice(2));
+// Standard output is for the link to the result alone, and Sandcastle announces each agent there.
+console.log = console.error;
+// At once, because without the sandbox an agent that hangs would keep this process waiting for it.
+process.exit(await main(process.argv.slice(2)));
 
 async function main(args: readonly string[]): Promise<number> {
   const [itemId, repoPath] = args;
@@ -25,16 +37,40 @@ async function main(args: readonly string[]): Promise<number> {
   }
   console.error(`${run.item.id}: ${run.item.title}`);
   console.error(`gate: ${run.gate}, delivery: ${run.delivery}`);
+  const folder = join(`${run.worktree}.runs`, new Date().toISOString().replaceAll(/[:.]/g, "-"));
+  let exitCode = EXIT_STOPPED;
   try {
-    await checkBase(run, provider);
-    console.error(`stopped: the gate is green on the base, but there are no agents yet to build ${run.item.id}`);
+    const url = await buildAndDeliver(run, provider, folder);
+    process.stdout.write(`${url}\n`);
+    exitCode = EXIT_DELIVERED;
   } catch (error) {
     console.error(`stopped: ${reason(error)}`);
   }
+  if (existsSync(join(folder, "tester.log"))) {
+    console.error(`logs: ${folder}`);
+  } else {
+    remove(folder);
+    removeIfEmpty(dirname(folder));
+  }
   console.error(`branch ${run.branch} and worktree ${run.worktree} stay`);
-  return EXIT_STOPPED;
+  return exitCode;
 }
 
-function reason(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+/** Returns the link to the result. The folder keeps the logs, and after a refused delivery what is left to deliver. */
+async function buildAndDeliver(run: Run, provider: SandboxProvider, folder: string): Promise<string> {
+  const cloneDir = join(folder, "clone");
+  const bodyFile = join(folder, "body.md");
+  let built;
+  try {
+    const clone = new DeliveryClone(run, cloneDir);
+    built = await build(run, clone, folder, provider);
+    writeFileSync(bodyFile, evidence(run, built, clone));
+  } catch (error) {
+    remove(cloneDir);
+    throw error;
+  }
+  const url = deliver(run, cloneDir, built.commit, bodyFile);
+  remove(cloneDir);
+  remove(bodyFile);
+  return url;
 }

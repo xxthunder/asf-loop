@@ -12,14 +12,19 @@ comes from the plugin `xxthunder-dev-skills` in
 [xxthunder-agentic-skills](https://github.com/xxthunder/xxthunder-agentic-skills), whose skill
 `closed-loop` this script is meant to replace.
 
-**Status**: in progress. The command checks an item, sets it to In Progress and runs the gate on the
-base. There are no agents yet, so every run stops there. The work is in the
-[backlog](docs/backlog/README.md).
+**Status**: in progress. The command has an item built test-first and delivers it as a pull request.
+There is no reviewer and there are no fix rounds yet, so a gate that is red after the implementer
+ends the run. The work is in the [backlog](docs/backlog/README.md).
 
 ## Setup
 
 It needs Linux or WSL2 with [Bubblewrap](https://github.com/containers/bubblewrap), Node.js 24 or
-later, git and [uv](https://docs.astral.sh/uv/).
+later, git and [uv](https://docs.astral.sh/uv/). A run also needs, on the `PATH`:
+
+- `claude`, [Claude Code](https://code.claude.com/docs), and a token for it in the environment:
+  `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`. The sandbox does not
+  see the login of your own Claude Code.
+- `gh`, signed in, for a repository on GitHub. It stays outside the sandbox.
 
 ```bash
 git clone --recurse-submodules https://github.com/xxthunder/asf-loop.git
@@ -33,14 +38,41 @@ npm ci
 src/main.ts <item-id> <path of its repository>
 ```
 
+A run goes through these steps:
+
+1. It checks the item, sets it to In Progress on the default branch, and runs the gate, which has to
+   be green.
+2. The tester writes the failing tests. The gate has to be red now.
+3. The implementer makes them pass. The gate has to be green.
+4. Tests and code become one commit, which is pushed and gets a pull request. Its body says what
+   changes, how it was tested and what is left.
+
+The gate runs on a fresh checkout of what is committed, never in the worktree. The item stays In
+Progress: merging the pull request and closing the item is up to you.
+
 The item, the gate and the delivery count as the default branch of the remote `origin` has them. The
 work gets the branch `feature/<item-id>-<slug>` and the worktree
 `<repository>.worktrees/<item-id>`, both next to your own checkout, which stays as it is.
 
 | Exit code | Meaning |
 | --- | --- |
-| 1 | The run stopped. The message names the reason; branch and worktree stay |
+| 0 | The pull request is open. Its link is all there is on standard output |
+| 1 | The run stopped. The message names the reason; nothing was delivered, unless the pull request alone was refused |
 | 2 | The run did not start. The message says what is missing or in the way; nothing was changed |
+
+Branch and worktree stay after every run that started; remove them before the next run of the same
+item. The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and the command
+says where. After a refused push or pull request, that folder also holds what is left to deliver, and
+the message gives the command for it.
+
+Three limits:
+
+- Of the repository's own git configuration, the delivery uses only the URL of `origin` and your name
+  and email. Settings there such as `core.sshCommand`, `credential.helper` or `remote.origin.pushurl` do not
+  count; put what the push needs into your global configuration.
+- The delivered commit is not signed, whatever `commit.gpgSign` says.
+- A run stops when the work changes `.sandcastle/.env`: Sandcastle fills the variables named there from
+  your environment, which could let your tokens into the sandbox.
 
 A repository says in its `AGENTS.md`, or in its `CLAUDE.md` where it has no `AGENTS.md`, what the
 command cannot know:

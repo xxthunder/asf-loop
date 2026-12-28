@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// Stands in for the GitHub CLI: notes each call in <root>/gh.jsonl, with the text of the body file,
+// and refuses to open a pull request while <root>/gh-refuses holds a reason.
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = join(import.meta.dirname, "..");
+const args = process.argv.slice(2);
+const call = args.slice(0, 2).join(" ");
+const refusal = join(root, "gh-refuses");
+const bodyFile = args.indexOf("--body-file") + 1;
+const body = bodyFile > 0 ? readFileSync(args[bodyFile], "utf8") : "";
+appendFileSync(join(root, "gh.jsonl"), `${JSON.stringify({ args, body })}\n`);
+
+if (call === "auth token") {
+  console.log("a-token");
+} else if (call === "pr create" && existsSync(refusal)) {
+  console.error(readFileSync(refusal, "utf8"));
+  process.exitCode = 1;
+} else if (call === "pr create") {
+  console.log("https://example.com/acme/target/pull/7");
+}
