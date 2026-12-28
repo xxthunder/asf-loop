@@ -1,5 +1,5 @@
 ---
-status: Open
+status: In Progress
 priority: Medium
 component: "the command, the prompts of the tester and the implementer, the delivery"
 blocked_by: [ASFL-001a]
