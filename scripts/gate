@@ -1,0 +1,10 @@
+#!/bin/sh
+# The gate of this repository: every check its CI runs. Exits 0 only when all are green.
+set -e
+cd "$(dirname "$0")/.."
+# `--init` would write to the shared git configuration, which is read-only in the loop's sandbox.
+skills=submodule.vendor/xxthunder-agentic-skills.url
+git -c "$skills=$(git config --file .gitmodules "$skills")" submodule --quiet update
+npm ci --no-audit --no-fund
+npm run typecheck
+npm test

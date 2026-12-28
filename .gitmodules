@@ -1,0 +1,4 @@
+[submodule "vendor/xxthunder-agentic-skills"]
+	path = vendor/xxthunder-agentic-skills
+	url = https://github.com/xxthunder/xxthunder-agentic-skills.git
+	branch = develop

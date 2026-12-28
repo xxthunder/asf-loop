@@ -5,8 +5,15 @@ Instructions for agents working in this repository.
 ## What this is
 
 A TypeScript script on top of [Sandcastle](https://github.com/mattpocock/sandcastle) that drives
-one backlog item through the closed loop. There is no code yet; the design and the work are in the
-[backlog](docs/backlog/README.md).
+one backlog item through the closed loop. The design and the work are in the
+[backlog](docs/backlog/README.md); [README.md](README.md) says how to set it up and run it.
+
+- `src/`: the command. Node.js runs the TypeScript as it is, there is no build.
+- `tests/`: they run the command against a throwaway repository with a local bare remote and look only
+  at what it leaves behind. Internal functions have no tests of their own. The tests switch the
+  sandbox off with `ASF_LOOP_SANDBOX=off`.
+- `vendor/xxthunder-agentic-skills`: a submodule, for its `backlog.py`. The command runs that copy,
+  which no agent works in.
 
 ## Design rules
 
@@ -17,6 +24,10 @@ one backlog item through the closed loop. There is no code yet; the design and t
 - What differs per repository, above all its gate and how a change lands, comes from that repository.
 - This repository is public: keep private host names, URLs and project names out of files and
   commit messages.
+
+## Closed loop
+
+- **Gate**: `scripts/gate`, which the CI runs too
 
 ## Agent skills
 
