@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2026-12-28)
 priority: Medium
 component: "the command, the test setup, the gate and the CI"
 ---
@@ -22,15 +22,15 @@ The ticket also sets up what every later one builds on: the TypeScript project, 
 
 ## Acceptance criteria
 
-- [ ] The run does not start for an item that is missing, an epic, or neither Open nor In Progress; for a repository without a gate; for an unknown delivery; and when the branch or worktree of an earlier run is still there. It exits 2 and says what is missing or in the way; a test covers each case
-- [ ] A run that does not start leaves the item, the branches and the remote unchanged
-- [ ] The gate is the one the `Gate` line names, else an executable `scripts/gate`; tests cover both
-- [ ] The delivery is the one the `Delivery` line names, else `pull-request`; tests cover both. `fast-forward` is recognised and refused as not supported yet, with exit 2
-- [ ] Both lines are read from `AGENTS.md`, or from `CLAUDE.md` where there is no `AGENTS.md`, as the default branch on the remote has them
-- [ ] An Open item is In Progress on the remote's default branch before the gate runs; an item already In Progress is accepted and gets no further commit
-- [ ] A gate that is red on the base stops the run with exit 1 and the reason; branch and worktree stay
-- [ ] The tests run the command against a throwaway repository with a local bare remote and look only at what it leaves behind
-- [ ] This repository has a `scripts/gate` of its own, and its CI runs the same checks on a pull request
+- [x] The run does not start for an item that is missing, an epic, or neither Open nor In Progress; for a repository without a gate; for an unknown delivery; and when the branch or worktree of an earlier run is still there. It exits 2 and says what is missing or in the way; a test covers each case
+- [x] A run that does not start leaves the item, the branches and the remote unchanged
+- [x] The gate is the one the `Gate` line names, else an executable `scripts/gate`; tests cover both
+- [x] The delivery is the one the `Delivery` line names, else `pull-request`; tests cover both. `fast-forward` is recognised and refused as not supported yet, with exit 2
+- [x] Both lines are read from `AGENTS.md`, or from `CLAUDE.md` where there is no `AGENTS.md`, as the default branch on the remote has them
+- [x] An Open item is In Progress on the remote's default branch before the gate runs; an item already In Progress is accepted and gets no further commit
+- [x] A gate that is red on the base stops the run with exit 1 and the reason; branch and worktree stay
+- [x] The tests run the command against a throwaway repository with a local bare remote and look only at what it leaves behind
+- [x] This repository has a `scripts/gate` of its own, and its CI runs the same checks on a pull request
 
 ## Evidence
 
@@ -53,6 +53,7 @@ The code landed on `develop` without a pull request, as the section `Integration
 | Locally, after the rebase | `scripts/gate`: typecheck and 35 tests | green |
 | Locally, in the real sandbox | the command on a throwaway copy of `develop`, with this repository's own gate | green base, exit 1; a second run and an epic refused with exit 2 |
 | CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52348780765) | green |
+| UAT by the author, 2026-12-28 | the commands under Your steps | holds |
 
 The tests switch the sandbox off, so only the second row shows the gate inside it. ASFL-001g adds a repeatable check of what the sandbox hides.
 
@@ -70,6 +71,8 @@ The tests switch the sandbox off, so only the second row shows the gate inside i
    ```
 
 2. Close ASFL-001a.
+
+Both are done.
 
 ### Open
 

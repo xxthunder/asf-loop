@@ -18,10 +18,10 @@
 - [ASFL-001b — A run builds an item and delivers it as a pull request](asfl-001b.md)
 
 ### In Progress
-- [ASFL-001a — A run that cannot start says why, and one that can starts from a green gate](asfl-001a.md)
 - [ASFL-001 — One command builds a refined item, ends on the gate and delivers it the way its repository says](asfl-001.md)
 
 ### Done
+- [ASFL-001a — A run that cannot start says why, and one that can starts from a green gate](asfl-001a.md)
 
 ---
 
