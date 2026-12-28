@@ -131,4 +131,5 @@ One seam, agreed with the author on 2026-12-28: **the command itself**. A test b
 - The network is open in the Bubblewrap sandbox: an agent reaches the internet and the local network. This is acceptable while the author picks each item. It has to be closed before runs start unattended.
 - The token for Claude has to be in the sandbox, so an agent can read it.
 - The worktree and the repository's git directory are writable from the sandbox. A git command outside would run hooks and settings from there, which is why a criterion rules that out. A separate clone for the push, with hooks off, is one way. A repository's own commit hooks, such as a check of the message, can still run where the fold happens inside the sandbox.
+- The status Ready does not exist yet. Once [XAS-113a](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-113a.md) has added it, the check in step 1 has to accept a Ready item like an Open one.
 - A repository that lands by fast-forward needs the line `Delivery` in its section `Integration` before its first run. Today that section is prose only.
