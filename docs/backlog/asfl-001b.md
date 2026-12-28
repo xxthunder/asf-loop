@@ -44,3 +44,72 @@ Decided while the item was built, on 2026-12-28:
 - **The run also stops when an agent leaves its branch behind or when nothing is left to deliver**: the gate is green on the untouched base, so it cannot notice lost work.
 - **The implementer's answer holds the commit message**, and its text is the section What changes, quoted, so that it cannot imitate the sections the script writes.
 - **The script reads the agent's answer itself.** Sandcastle's structured output works only with its `run()`, which opens a sandbox for every call, and knows one tag, not a choice of two.
+
+## Evidence
+
+### Item
+
+ASFL-001b: [A run builds an item and delivers it as a pull request](asfl-001b.md)
+
+### What changes
+
+`src/main.ts <item-id> <path of its repository>` now builds the item. A tester writes the failing tests, the gate has to be red, an implementer makes them pass, and the gate has to be green. Then tests and code become one commit, which is pushed and gets a pull request with the evidence package as its body. The command exits 0 with the link alone on standard output. Every stop names its reason and the folder with the agents' logs; after a refused push or pull request it also gives the command that is left to run.
+
+The agents work in the run's worktree, in the sandbox. The gate runs on a fresh checkout of the commit, and the script folds and pushes from a clone that no sandbox mounts, so what an agent plants has no effect. The reasons stand under Scope decisions.
+
+A run needs `claude` and a token for it, and `gh`; the [README](../../README.md) says how. The rebase had no conflict.
+
+### Tests
+
+| Where | What ran | Result |
+| --- | --- | --- |
+| Locally, after the rebase | `scripts/gate`: typecheck and 81 tests | green |
+| Locally, in the real sandbox | the command on a throwaway repository, with stand-ins for `claude` and `gh` | exit 0, one commit on the remote branch |
+| Locally, in the real sandbox | the command with the real `claude`, without a token | green base, then exit 1: the tester is not logged in |
+
+No run with a real agent has gone through yet: that is the UAT. The tests switch the sandbox off.
+
+### Your steps
+
+1. The UAT on `develop`: a real run on a throwaway repository, so nothing reaches GitHub. It uses tokens of your Claude plan.
+
+   ```bash
+   git -C ~/dev/xxthunder/asf-loop pull && npm --prefix ~/dev/xxthunder/asf-loop ci
+   export CLAUDE_CODE_OAUTH_TOKEN=<from `claude setup-token`>
+   T=$(mktemp -d); git init -q --bare -b develop $T/remote.git
+   git init -q -b develop $T/demo && cd $T/demo && git remote add origin $T/remote.git
+   mkdir -p docs/backlog scripts
+   printf '# Backlog\n\n## Table of Contents\n\n---\n' > docs/backlog/README.md
+   cat > docs/backlog/demo-001.md <<'EOF'
+   ---
+   status: Open
+   priority: Medium
+   ---
+
+   # [DEMO-001] greet says hello to a name
+
+   ## Acceptance criteria
+
+   - [ ] `sh greet.sh Ada` prints `Hello, Ada!`
+   - [ ] Without a name it prints `Hello, world!`
+
+   It is tested by shell scripts `tests/*.sh`.
+   EOF
+   printf '#!/bin/sh\nset -e\nfor t in tests/*.sh; do [ ! -e "$t" ] || sh "$t"; done\n' > scripts/gate
+   chmod +x scripts/gate && git add . && git commit -qm start && git push -q -u origin develop
+   ~/dev/xxthunder/asf-loop/src/main.ts DEMO-001 $T/demo
+   git -C $T/remote.git log --stat develop..feature/DEMO-001-greet-says-hello-to-a-name
+   cat $T/demo.worktrees/demo-001.runs/*/body.md
+   ```
+
+   Expected: exit 1 with `stopped: the pull request was refused`, because the remote is a folder and not on GitHub. The branch with one commit is on the remote, and the body file holds the evidence package. Read the logs and judge whether the prompts led to good work.
+2. Tick the acceptance criteria and close ASFL-001b.
+
+### Open
+
+- A gate that never ends keeps the run waiting: only agents have a time limit. No follow-up item.
+- An implementer can still weaken or drop the tests until [ASFL-001c](asfl-001c.md).
+- A shallow clone of the target repository stops the run after the pull instead of refusing the start. No follow-up item.
+- The question of an agent is printed as it is, so it can imitate a line of the script, such as `left to run:`. No follow-up item.
+- The comment on the uv cache in `.github/workflows/ci.yml` is outdated: `host.py` needs PyYAML. No follow-up item.
+- The repository has no rubric of its own; the review used the general one of the Agentic Software Forge.
