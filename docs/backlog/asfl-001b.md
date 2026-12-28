@@ -64,6 +64,7 @@ A run needs `claude` and a token for it, and `gh`; the [README](../../README.md)
 | Where | What ran | Result |
 | --- | --- | --- |
 | Locally, after the rebase | `scripts/gate`: typecheck and 81 tests | green |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52366979416) | green |
 | Locally, in the real sandbox | the command on a throwaway repository, with stand-ins for `claude` and `gh` | exit 0, one commit on the remote branch |
 | Locally, in the real sandbox | the command with the real `claude`, without a token | green base, then exit 1: the tester is not logged in |
 
