@@ -31,3 +31,48 @@ The ticket also sets up what every later one builds on: the TypeScript project, 
 - [ ] A gate that is red on the base stops the run with exit 1 and the reason; branch and worktree stay
 - [ ] The tests run the command against a throwaway repository with a local bare remote and look only at what it leaves behind
 - [ ] This repository has a `scripts/gate` of its own, and its CI runs the same checks on a pull request
+
+## Evidence
+
+### Item
+
+ASFL-001a: [A run that cannot start says why, and one that can starts from a green gate](asfl-001a.md)
+
+### What changes
+
+The repository gets its first code. `src/main.ts <item-id> <path of its repository>` checks the item, its repository's gate and delivery, and what an earlier run left behind. It then creates branch and worktree, sets an Open item to In Progress on the remote's default branch, and runs the gate in the Bubblewrap sandbox. A run that does not start exits 2 and changes nothing. After a green base the run stops with exit 1, because there are no agents yet.
+
+`backlog.py` comes from a pinned submodule of `xxthunder-agentic-skills`. Sandcastle is pinned to 0.21.0; the parent item was written against 0.20.0.
+
+The code landed on `develop` without a pull request, as the section `Integration` of [AGENTS.md](../../AGENTS.md) says. The rebase had no conflict.
+
+### Tests
+
+| Where | What ran | Result |
+| --- | --- | --- |
+| Locally, after the rebase | `scripts/gate`: typecheck and 35 tests | green |
+| Locally, in the real sandbox | the command on a throwaway copy of `develop`, with this repository's own gate | green base, exit 1; a second run and an epic refused with exit 2 |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52348780765) | green |
+
+The tests switch the sandbox off, so only the second row shows the gate inside it. ASFL-001g adds a repeatable check of what the sandbox hides.
+
+### Your steps
+
+1. The UAT on `develop`. It works on a throwaway copy, so nothing reaches GitHub:
+
+   ```bash
+   cd ~/dev/xxthunder/asf-loop && npm ci
+   T=$(mktemp -d)
+   git clone -q --bare . $T/remote.git && git clone -q $T/remote.git $T/asf-loop
+   src/main.ts ASFL-001b $T/asf-loop   # green base, stops with exit 1
+   src/main.ts ASFL-001b $T/asf-loop   # exit 2: the worktree is still there
+   src/main.ts ASFL-001 $T/asf-loop    # exit 2: an epic
+   ```
+
+2. Close ASFL-001a.
+
+### Open
+
+- A branch made by hand with a lowercase item ID is not recognised as one of an earlier run. No follow-up item.
+- A `Delivery` line that starts with `*` instead of `-` is ignored, and the delivery is then `pull-request`. No follow-up item.
+- `fast-forward` is refused until [ASFL-001f](asfl-001f.md).
