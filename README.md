@@ -1,8 +1,9 @@
 # asf-loop
 
-A script that takes one refined backlog item to a pull request without a human at hand: one agent
-writes the tests, another makes them pass, a third reviews, and the run ends on the repository's
-gate, never on an agent's word. The agents run in a sandbox through
+A script that builds one refined backlog item without a human at hand and delivers it the way its
+repository says, as a pull request or straight onto the default branch. One agent writes the tests,
+another makes them pass, a third reviews, and the run ends on the repository's gate, never on an
+agent's word. The agents run in a sandbox through
 [Sandcastle](https://github.com/mattpocock/sandcastle).
 
 It is part of the Agentic Software Forge, whose shared part is

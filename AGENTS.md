@@ -12,9 +12,9 @@ one backlog item through the closed loop. There is no code yet; the design and t
 
 - The script decides the order of the steps and when a run ends. An agent's report that it is done
   decides nothing; the exit code of the repository's gate does.
-- Agents and the gate run in the sandbox. Forge keys and tokens stay outside: the script pushes
-  and opens the pull request.
-- What differs per repository, above all its gate, comes from that repository.
+- Agents and the gate run in the sandbox. Forge keys and tokens stay outside: the script delivers the
+  result.
+- What differs per repository, above all its gate and how a change lands, comes from that repository.
 - This repository is public: keep private host names, URLs and project names out of files and
   commit messages.
 
