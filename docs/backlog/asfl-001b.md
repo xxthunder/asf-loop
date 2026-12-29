@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2026-12-29)
 priority: Medium
 component: "the command, the prompts of the tester and the implementer, the delivery"
 blocked_by: [ASFL-001a]
@@ -23,15 +23,15 @@ What an agent can write, the worktree and the git directory included, is not tru
 
 ## Acceptance criteria
 
-- [ ] The run goes through tester, red gate, implementer and green gate in this order, and exits 0 with the link to the pull request
-- [ ] The tester works before any implementation exists; each agent's prompt is a file of its own
-- [ ] The run stops with exit 1 and the reason when the gate is not red after the tester, when it is red after the implementer, when an agent asks a question of scope, when an agent fails, hangs or hits a usage limit, and when the push or the pull request is refused. A test covers each case
-- [ ] At a stop nothing is delivered, branch and worktree stay and the item stays In Progress; after a refused delivery the message gives the command that is left to run
-- [ ] Nothing is pushed for delivery unless the gate's last run exited 0 on exactly that content, whatever the agents reported
-- [ ] Code and tests reach the pull request as one commit, and folding changes no file
-- [ ] The body of the pull request has the sections Item, What changes, Tests, Your steps and Open, in this order. Tests states the gate's command and result as the script saw them; Open names the CI checks the run did not wait for
-- [ ] A git hook or git configuration planted by an agent has no effect when the script commits, folds and pushes; a test covers it
-- [ ] The log of every agent is kept, and the command says where, also at a stop
+- [x] The run goes through tester, red gate, implementer and green gate in this order, and exits 0 with the link to the pull request
+- [x] The tester works before any implementation exists; each agent's prompt is a file of its own
+- [x] The run stops with exit 1 and the reason when the gate is not red after the tester, when it is red after the implementer, when an agent asks a question of scope, when an agent fails, hangs or hits a usage limit, and when the push or the pull request is refused. A test covers each case
+- [x] At a stop nothing is delivered, branch and worktree stay and the item stays In Progress; after a refused delivery the message gives the command that is left to run
+- [x] Nothing is pushed for delivery unless the gate's last run exited 0 on exactly that content, whatever the agents reported
+- [x] Code and tests reach the pull request as one commit, and folding changes no file
+- [x] The body of the pull request has the sections Item, What changes, Tests, Your steps and Open, in this order. Tests states the gate's command and result as the script saw them; Open names the CI checks the run did not wait for
+- [x] A git hook or git configuration planted by an agent has no effect when the script commits, folds and pushes; a test covers it
+- [x] The log of every agent is kept, and the command says where, also at a stop
 
 ## Scope decisions
 
@@ -67,8 +67,9 @@ A run needs `claude` and a token for it, and `gh`; the [README](../../README.md)
 | CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52366979416) | green |
 | Locally, in the real sandbox | the command on a throwaway repository, with stand-ins for `claude` and `gh` | exit 0, one commit on the remote branch |
 | Locally, in the real sandbox | the command with the real `claude`, without a token | green base, then exit 1: the tester is not logged in |
+| UAT by the author, 2026-12-29 | the commands under Your steps, with real agents in the real sandbox | holds: red after the tester, green after the implementer, one commit on the remote branch, exit 1 because the pull request was refused as expected |
 
-No run with a real agent has gone through yet: that is the UAT. The tests switch the sandbox off.
+The tests switch the sandbox off. The UAT ran on a machine behind a proxy. The sandbox passes on neither the proxy nor the extra CA certificate, so the throwaway repository named those variables in a committed `.sandcastle/.env`.
 
 ### Your steps
 
@@ -105,6 +106,8 @@ No run with a real agent has gone through yet: that is the UAT. The tests switch
 
    Expected: exit 1 with `stopped: the pull request was refused`, because the remote is a folder and not on GitHub. The branch with one commit is on the remote, and the body file holds the evidence package. Read the logs and judge whether the prompts led to good work.
 2. Tick the acceptance criteria and close ASFL-001b.
+
+Both are done.
 
 ### Open
 
