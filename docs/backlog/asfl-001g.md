@@ -40,7 +40,64 @@ Decided by the author on 2026-12-29:
 
 - **macOS is an item of its own**, [ASFL-001j](asfl-001j.md). It needs a run on a Mac, and the first real item does not have to wait for that.
 
+Decided while building on 2026-12-29, for the author to confirm with the UAT:
+
+- **A CA certificate is passed on without a proxy too.** "Without a proxy nothing is added" is read as: a variable that is not set outside is not set inside. A network can inspect TLS without a proxy variable, and the certificate is needed there as well.
+- **An `origin` that holds a password stops the start.** The sandbox shows the `.git/config` of the target repository, so with such an address a push from inside could sign in. The run is refused as with a password in the proxy address. A user name alone is allowed, because it is common in clone addresses; a token used as a user name is therefore not noticed.
+
 ## Technical notes
 
 - Bubblewrap gives the sandbox a fresh, empty home and lets it read the directories on `PATH`. A gate therefore downloads what it otherwise finds in a cache in the author's home; Sandcastle can mount such a cache read-only where that is too slow.
 - Access to the Docker socket gives an agent control over the host, so opening it for a gate is a decision of the author.
+
+## Evidence
+
+### Item
+
+ASFL-001g: [An agent in the real sandbox cannot reach the author's keys](asfl-001g.md)
+
+### What changes
+
+`npm run check-sandbox` shows that the real sandbox hides the author's keys. It sets the sandbox up with the command's own functions and tries, once as the gate and once as an agent, to read the key files, to reach the ssh agent, to push, and to find a variable that does not belong there. It says `ok` only with proof: a push, for example, has to succeed outside, and inside the remote has to ask for a key.
+
+The command reads the token for Claude from the environment, else from `~/.config/asf-loop/token`, and masks it in its messages and logs. It passes the proxy and CA variables of the machine on into the sandbox, together with the certificate files. The [README](../../README.md) says how to set up a machine and what the check shows.
+
+**Breaking:** a run no longer starts without a token, with a password in a proxy address, or with a password in an address of `origin`.
+
+The rebase had no conflict.
+
+### Tests
+
+| Where | What ran | Result |
+| --- | --- | --- |
+| Locally, after the rebase | `scripts/gate`: typecheck and 126 tests, 20 of them in the real sandbox | green, none skipped |
+| Locally, in the real sandbox | the command, behind a proxy, on a repository whose gate runs `uv run --with pyyaml` and that holds no `.sandcastle/.env` | uv loads the package and runs |
+| Locally, in the real sandbox | `podman info`, and `docker run` through a wrapper that calls rootless Podman | both fail: Podman does not start there, and no socket of Docker or Podman is there |
+| Locally, in the real sandbox | `npm run check-sandbox` with stand-ins for the keys and a local remote | exit 0 |
+
+The tests of the real sandbox run only where Bubblewrap can run, so the CI skips them.
+
+### Your steps
+
+1. The UAT on `develop`. Put the token into its file first, as the [README](../../README.md#setup) says. Then run the check with your real keys. It signs in at GitHub with `git push --dry-run`, which changes nothing.
+
+   ```bash
+   git -C ~/dev/xxthunder/asf-loop pull && npm --prefix ~/dev/xxthunder/asf-loop ci
+   npm --prefix ~/dev/xxthunder/asf-loop run check-sandbox
+   ```
+
+   Expected: exit 0, no line with `FAILED`, and `ok: push`.
+2. Behind a proxy, a real run on the throwaway repository of [ASFL-001b](asfl-001b.md#your-steps), without the `export` of the token and without a `.sandcastle/.env`. It uses tokens of your Claude plan. Expected: exit 1 with `stopped: the pull request was refused`, after a red gate and a green one.
+3. Tick the acceptance criteria and close ASFL-001g.
+
+### Open
+
+- The CI does not test the real sandbox. No follow-up item.
+- Docker itself was not tried, because the machine has only Podman. That a gate with Docker does not run follows from the missing socket. No follow-up item.
+- A push over ssh was not tried. The UAT covers it only where `origin` is an ssh address. No follow-up item.
+- A token that an agent writes into a file it commits is not searched for, so a delivery could publish it. No follow-up item.
+- A command that is killed leaves the log of the running agent unmasked. The log stays on the author's machine. No follow-up item.
+- Nothing checks the rest of the target's `.git/config`, which the sandbox shows, nor keys in other places. The README names them. No follow-up item.
+- `SSL_CERT_DIR` with several folders is refused, and a link in that folder to a place the sandbox does not show cannot be read inside. No follow-up item.
+- That the command does not start on macOS and native Windows is read from Sandcastle's code, not tried. The run on a Mac is [ASFL-001j](asfl-001j.md).
+- The repository has no rubric of its own; the review used the general one of the Agentic Software Forge.
