@@ -15,6 +15,8 @@ As the author, I want an implementer that holds a test to be wrong to say so and
 
 The implementer gets a third answer beside done and a question of scope: it disputes a test, with a reason. A tester that did not write the test decides. It corrects the test, or rejects the dispute with a reason, and the implementer goes on from there. After two exchanges without agreement the run stops.
 
+Until then the prompt of the implementer tells it to ask when a test contradicts the item or another test, and the question ends the run. That case moves from the question to the dispute.
+
 A dispute has its own count and uses up no fix round of the gate.
 
 ## Acceptance criteria
