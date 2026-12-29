@@ -71,11 +71,12 @@ The rebase had no conflict.
 | Where | What ran | Result |
 | --- | --- | --- |
 | Locally, after the rebase | `scripts/gate`: typecheck and 126 tests, 20 of them in the real sandbox | green, none skipped |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52504505277), the tests in the real sandbox included | green, none skipped |
 | Locally, in the real sandbox | the command, behind a proxy, on a repository whose gate runs `uv run --with pyyaml` and that holds no `.sandcastle/.env` | uv loads the package and runs |
 | Locally, in the real sandbox | `podman info`, and `docker run` through a wrapper that calls rootless Podman | both fail: Podman does not start there, and no socket of Docker or Podman is there |
 | Locally, in the real sandbox | `npm run check-sandbox` with stand-ins for the keys and a local remote | exit 0 |
 
-The tests of the real sandbox run only where Bubblewrap can run, so the CI skips them.
+The tests in the real sandbox are skipped where Bubblewrap cannot run. The CI runs them, because GitHub's image for the runner brings Bubblewrap.
 
 ### Your steps
 
@@ -92,7 +93,7 @@ The tests of the real sandbox run only where Bubblewrap can run, so the CI skips
 
 ### Open
 
-- The CI does not test the real sandbox. No follow-up item.
+- The CI would skip the tests in the real sandbox without a failure if GitHub's image lost Bubblewrap. No follow-up item.
 - Docker itself was not tried, because the machine has only Podman. That a gate with Docker does not run follows from the missing socket. No follow-up item.
 - A push over ssh was not tried. The UAT covers it only where `origin` is an ssh address. No follow-up item.
 - A token that an agent writes into a file it commits is not searched for, so a delivery could publish it. No follow-up item.
