@@ -12,13 +12,13 @@
 ### Open
 - [ASFL-001i — Every agent knows the author's rules for building](asfl-001i.md)
 - [ASFL-001h — A run works through the tasks of a story](asfl-001h.md)
-- [ASFL-001g — An agent in the real sandbox cannot reach the author's keys](asfl-001g.md)
 - [ASFL-001f — A run delivers onto the default branch where the repository says fast-forward](asfl-001f.md)
 - [ASFL-001e — A reviewer checks the work before the gate](asfl-001e.md)
 - [ASFL-001d — An implementer can dispute a test, and a fresh tester decides](asfl-001d.md)
 - [ASFL-001c — The implementer cannot touch the tests and gets two tries at a red gate](asfl-001c.md)
 
 ### In Progress
+- [ASFL-001g — An agent in the real sandbox cannot reach the author's keys](asfl-001g.md)
 - [ASFL-001 — One command builds a refined item, ends on the gate and delivers it the way its repository says](asfl-001.md)
 
 ### Done
