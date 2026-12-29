@@ -6,7 +6,14 @@ Instructions for agents working in this repository.
 
 A TypeScript script on top of [Sandcastle](https://github.com/mattpocock/sandcastle) that drives
 one backlog item through the closed loop. The design and the work are in the
-[backlog](docs/backlog/README.md); [README.md](README.md) says how to set it up and run it.
+[backlog](docs/backlog/README.md).
+
+- [README.md](README.md): how to set it up and use it.
+- [docs/architecture.md](docs/architecture.md): how it is built. [docs/adr/](docs/adr/README.md): why.
+- [GLOSSARY.md](GLOSSARY.md): what the words mean. Use them in code, documents and messages.
+- [CONTRIBUTING.md](CONTRIBUTING.md): how a change from outside gets in.
+
+The folders:
 
 - `src/`: the command, and the check of what its sandbox hides (`check-sandbox.ts`). Node.js runs the
   TypeScript as it is, there is no build.
@@ -25,7 +32,7 @@ one backlog item through the closed loop. The design and the work are in the
   decides nothing; the exit code of the repository's gate does.
 - Agents and the gate run in the sandbox. Forge keys and tokens stay outside: the script delivers the
   result.
-- What differs per repository, above all its gate and how a change lands, comes from that repository.
+- What differs per repository, above all its gate and its delivery, comes from that repository.
 - This repository is public: keep private host names, URLs and project names out of files and
   commit messages.
 
@@ -39,6 +46,9 @@ Until [ASFL-001](docs/backlog/asfl-001.md) is Done, code reaches `develop` by a 
 a pull request: rebase the feature branch onto `develop`, run the gate, and push on green, without
 force. After that, code goes through a pull request.
 
+This holds for the author and the author's agents. A change by anybody else comes from a fork as a pull
+request, as [CONTRIBUTING.md](CONTRIBUTING.md) says, and the author merges it.
+
 ## Agent skills
 
 ### Issue tracker
@@ -50,6 +60,10 @@ Issues, specs and tickets are backlog items in `docs/backlog/`, prefix `ASFL`. S
 ## Working here
 
 - Test first: a change starts with a failing test.
+- Update the documents in the same change as the code: `docs/architecture.md` when a component, the
+  flow of a run or the border of the sandbox changes, `GLOSSARY.md` when a word does. A decision that
+  outlives its change becomes an ADR.
+- Describe in the documents what exists now. What is planned stays in the backlog.
 - Code is written on a feature branch `feature/<ITEM-ID>-<slug>`; history stays linear (rebase, no
   merge commits).
 - Backlog and docs changes go straight onto `develop`.

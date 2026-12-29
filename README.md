@@ -1,20 +1,30 @@
 # asf-loop
 
-A script that builds one refined backlog item without a human at hand and delivers it the way its
-repository says, as a pull request or straight onto the default branch. One agent writes the tests,
-another makes them pass, a third reviews, and the run ends on the repository's gate, never on an
-agent's word. The agents run in a sandbox through
-[Sandcastle](https://github.com/mattpocock/sandcastle).
+A command that builds one item of a repository's backlog without a human at hand and opens a pull
+request with the result. One agent writes the failing tests, another makes them pass, and the run ends
+on the repository's gate, the command that runs all of its checks, never on an agent's word. The agents
+work in a sandbox that hides your keys.
+
+You describe the work in a Markdown file in `docs/backlog/`, with acceptance criteria, and start the
+command with the ID of that item. You come back to a pull request that says what changed and how it was
+tested, or to the reason why the run stopped.
+
+**Status**: in progress. No agent reviews the work yet, nothing undoes a change the second agent makes to
+the tests, and a gate that is still red after that agent ends the run. So read the pull request with
+care. What comes next is in the [backlog](docs/backlog/README.md).
+
+| Document | Answers |
+| --- | --- |
+| [Architecture](docs/architecture.md) | How is it built? |
+| [Decisions](docs/adr/README.md) | Why is it built that way? |
+| [Glossary](GLOSSARY.md) | What do the words mean? |
+| [Contributing](CONTRIBUTING.md) | How does my change get in? |
 
 It is part of the Agentic Software Forge, whose shared part is
-[zettelkasten-template](https://github.com/xxthunder/zettelkasten-template). The backlog format
-comes from the plugin `xxthunder-dev-skills` in
-[xxthunder-agentic-skills](https://github.com/xxthunder/xxthunder-agentic-skills), whose skill
-`closed-loop` this script is meant to replace.
-
-**Status**: in progress. The command has an item built test-first and delivers it as a pull request.
-There is no reviewer and there are no fix rounds yet, so a gate that is red after the implementer
-ends the run. The work is in the [backlog](docs/backlog/README.md).
+[zettelkasten-template](https://github.com/xxthunder/zettelkasten-template). It builds on
+[Sandcastle](https://github.com/mattpocock/sandcastle). The
+[format of the backlog](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/plugins/xxthunder-dev-skills/skills/refinement/references/backlog-format.md)
+comes from the plugin `xxthunder-dev-skills`.
 
 ## Setup
 
@@ -44,20 +54,21 @@ The token for Claude goes into the file `~/.config/asf-loop/token`, which only y
    claude setup-token
    ```
 
-2. Create the folder and the file.
+2. Create the folder and the file. The second command waits for the token: paste it, press Enter, then
+   press Ctrl+D. This keeps the token out of your shell history.
 
    ```bash
    mkdir -p -m 700 ~/.config/asf-loop
    (umask 077 && cat > ~/.config/asf-loop/token)
    ```
 
-3. Paste the token, press Enter, then press Ctrl+D. This keeps the token out of your shell history.
-4. If the file already existed, run `chmod 600 ~/.config/asf-loop/token`.
+3. If the file already existed, run `chmod 600 ~/.config/asf-loop/token`.
 
 A token in the environment, `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, comes before the one
 in the file. Without a token, or with a file that others can access, the run does not start.
 
-At the end, check the sandbox. See [The sandbox](#the-sandbox) for what the lines mean.
+At the end, check the sandbox. The check needs the right to push to the `origin` of your clone, so
+without it, clone a fork of your own instead. See [The sandbox](#the-sandbox) for what the lines mean.
 
 ```bash
 npm run check-sandbox
@@ -73,8 +84,9 @@ does not exist: the run does not start.
 
 ## The sandbox
 
-The agents and the gate run in a sandbox that hides your keys. The check shows that this holds on
-your machine. Run it after the setup and after every update of Sandcastle:
+The agents and the gate run in a sandbox that hides your keys. The architecture shows
+[what goes in and what comes out](docs/architecture.md#the-border-of-the-sandbox). The check shows that
+this holds on your machine. Run it after the setup and after every update of Sandcastle:
 
 ```bash
 npm run check-sandbox
@@ -159,7 +171,8 @@ Three limits:
   count; put what the push needs into your global configuration.
 - The delivered commit is not signed, whatever `commit.gpgSign` says.
 - A run stops when the work changes `.sandcastle/.env`: Sandcastle fills the variables named there from
-  your environment, which could let your tokens into the sandbox.
+  your environment, which could let your tokens into the sandbox. A file that is already on the default
+  branch counts, so look at what it names.
 
 A repository says in its `AGENTS.md`, or in its `CLAUDE.md` where it has no `AGENTS.md`, what the
 command cannot know:
