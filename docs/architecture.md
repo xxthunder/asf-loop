@@ -86,10 +86,10 @@ delivery clone, and turns the outcome into messages and the exit code.
 | Component | Files in `src/` | Responsible for |
 | --- | --- | --- |
 | Start | `start.ts` | What has to hold in the target repository before a run starts: finds the default branch, reads item, gate, rubrics and delivery, sets the item to In Progress, creates branch and worktree |
-| Build | `build.ts` | The order from the gate on the base to the gate on the finished commit, the review, the verdict on each gate, and the fix rounds |
-| Agent | `agent.ts`, `prompts.ts`, `prompts/` | Starts Claude Code with the prompt of its role, or continues its session with the prompt of a fix round, reads the answer, commits what the tester or the implementer left uncommitted, restores files in the worktree and resets it after the review, keeps the log of each turn |
+| Build | `build.ts` | The order from the gate on the base to the gate on the finished commit, the verdict on each gate, the review rounds and the fix rounds |
+| Agent | `agent.ts`, `prompts.ts`, `prompts/` | Starts Claude Code with the prompt of its role, or continues its session with the prompt of a review round or a fix round, reads the answer, commits what the tester or the implementer left uncommitted, restores files in the worktree and resets it after the review, keeps the log of each turn |
 | Protection | `protection.ts` | Which of the implementer's changes have to be undone, and which files are CI files |
-| Review log | `review-log.ts` | Writes down what came of each turn of the implementer, of the review and of the gate after it |
+| Review log | `review-log.ts` | Writes down what came of each turn of the implementer, of each review and of the gate after them |
 | Gate | `gate.ts` | Runs the gate of the target repository on a fresh checkout of exactly one commit |
 | Sandbox | `sandbox.ts`, `network.ts` | Sets up the sandbox and says which proxy and certificate settings go in |
 | Delivery clone | `clone.ts` | The script's own copy of the repository, which no sandbox sees: takes over the agents' commits, folds them into one, hands out checkouts for the gate |
@@ -128,25 +128,22 @@ flowchart TD
     undo -->|fails| stopped
     undo --> fold["Fold tests and code into one commit"]
     fold -->|nothing to deliver| stopped
-    fold --> review["Reviewer reads the change"]
+    fold --> review["Reviewer reads the change,<br/>then the worktree is reset"]
     review -->|fails| stopped
-    review --> reset["Reset the worktree"]
-    reset -->|fails| stopped
-    reset --> lastGate{"Gate on that commit"}
-    lastGate -->|red| rounds{"Two fix rounds done?"}
-    rounds -->|yes| stopped
-    rounds -->|no| fix["Fix round: implementer,<br/>undo and fold as above"]
-    fix -->|stops as above| stopped
-    fix --> lastGate
+    review -->|no findings, or two rounds done| lastGate{"Gate on that commit"}
     lastGate -->|green| deliver["Push the branch,<br/>open the pull request"]
     deliver -->|refused| stopped
     deliver --> delivered(["Delivered: exit 0"])
+    review -->|findings| reviewRound["Review round: implementer,<br/>undo and fold as above"]
+    reviewRound --> review
+    lastGate -->|red| fixRound["Fix round: implementer,<br/>undo and fold as above"]
+    fixRound --> lastGate
+    lastGate -->|red after two rounds| stopped
 ```
 
-- **Can the run start?** The sandbox works, there is a token for Claude, the item is a story that is
-  Open or In Progress, the repository names its gate and a known delivery, a rubric it
-  names is a file in it, the submodules of asf-loop are there, and no branch or worktree of an earlier run is
-  in the way.
+- **Can the run start?** The sandbox works, there is a token for Claude, the item is a story that is Open or
+  In Progress, the repository names its gate and a known delivery, a rubric it names is a file in it, the
+  submodules of asf-loop are there, and no branch or worktree of an earlier run is in the way.
 - **Setting the item to In Progress** is a commit on the default branch. It is pushed as the last step of
   the start, so that whatever fails before leaves the remote as it was. An item that is already In
   Progress needs no commit.
@@ -172,14 +169,26 @@ flowchart TD
   names, else `docs/rubric.md`, else `CONTRIBUTING.md`, else none.
 - **What the implementer says is a claim for the reviewer**: its commit message and its doubts stand in the prompt
   as quotes. The reviewer settles a doubt, makes it a finding or passes it on.
-- **The review does not stop the run.** Findings and the doubts the reviewer leaves stand under Open in the
-  evidence package. The script does not interpret them.
-- **Nothing the reviewer changes is delivered.** The script puts the worktree back on the run's branch at the commit the
-  reviewer read, also when the reviewer fails: its commits are off the branch, and changed and new files are
-  gone, a rebase it left open is over, and a submodule is back at its recorded commit. This happens in the sandbox; the script then checks in the delivery clone where the branch is, and stops
-  when it is not at that commit. Files that git ignores stay as the reviewer left them, because installed
-  dependencies are among them. So do branches and tags it created, in the author's repository.
-  [ADR-0006](adr/0006-the-reviewer-works-in-the-shared-worktree.md) says why it has no checkout of its own.
+- **Findings go back to the implementer**, whatever their severity, for at most two review rounds. In a round
+  the implementer gets the findings as a quote and the changes that were undone, in its own session. Its
+  changes to protected files are undone, its work is folded, and the reviewer reads again, in the session it
+  had. It gets the diff since its last review next to the whole one, the new commit message and the new
+  doubts, and says how each finding was resolved. An implementer that holds a finding to be wrong leaves the
+  code and gives its reason as a doubt; the reviewer decides again. Without findings the run goes straight to
+  the gate. A review round uses up no fix round.
+- **The answer of the reviewer is read from its blocks, wherever they stand**: the last one with findings, with
+  doubts and with resolved findings. Text inside `<done>` counts as findings too, because a wasted round costs
+  less than a lost finding.
+- **A review does not stop the run.** What is left after the last one, findings and the doubts the reviewer
+  leaves, stands under Open in the evidence package. The script does not interpret them.
+- **Nothing the reviewer changes is delivered.** The script puts the worktree back on the run's branch at the
+  commit the reviewer read, also when the reviewer fails. Its commits are then off the branch. Changed and new
+  files are gone, also in a submodule or another repository inside the worktree, which is back at its recorded
+  commit. A rebase it left open is over. All this happens in the sandbox. The script then checks in the
+  delivery clone where the branch is, and stops when it is not at that commit. Files that git ignores stay as
+  the reviewer left them, because installed dependencies are among them. Branches, tags and stashes it created
+  stay too, in the author's repository. [ADR-0006](adr/0006-the-reviewer-works-in-the-shared-worktree.md) says
+  why it has no checkout of its own.
 - **A red gate goes back to the implementer**, for at most two fix rounds. The script continues its session of
   Claude Code, so it still knows what it did, and gives it the exit code, the end of the gate's output
   (standard output and standard error in the order they were printed) and the changes that were undone, at
@@ -187,9 +196,10 @@ flowchart TD
   stands in the prompt as a quote, and nothing in it is run. A fix round goes the same way as the first
   turn: undo, fold, gate. No reviewer reads it. The commit message of the last answer counts. So do its
   doubts, which stand under Open next to those the reviewer leaves.
-- **The review log** gets an entry for each turn of the implementer, for the review and for the gate after it,
-  also when the run stops there: the red gate a fix round is for, what was undone and what could not be
-  undone, what the reviewer found, the gate's verdict, and why the run stopped.
+- **The review log** gets an entry for the first turn of the implementer, for the first review, for each review
+  round, for the gate after them and for each fix round, also when the run stops there: the findings or the red
+  gate a round is for, what was undone and what could not be undone, what the reviewer found, which
+  doubts it leaves and how it says that findings were resolved, the gate's verdict, and why the run stopped.
 - **A gate has no time limit.** One that hangs keeps the run waiting.
 - **An agent ends** with an answer: it is done, or it asks a question. A question ends the run, because
   nobody is there to answer. The reviewer cannot ask: its answer is its findings, or that it has none. An
@@ -238,7 +248,7 @@ flowchart LR
 | The author's keys | no, see below | no, see below |
 | Proxy and certificate settings | yes | yes |
 | Can write to | the worktree, and commits and branches in the author's repository | its own checkout |
-| Home and `/tmp` | empty at first, shared by all agents, gone afterwards; the home keeps their sessions of Claude Code for the fix rounds | empty at first, gone afterwards |
+| Home and `/tmp` | empty at first, shared by all agents, gone afterwards; the home keeps their sessions of Claude Code for the rounds | empty at first, gone afterwards |
 | Network | open | open |
 
 - **The target repository can let more in.** When its default branch has a `.sandcastle/.env`, Sandcastle

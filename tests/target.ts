@@ -441,6 +441,19 @@ export function assertLogs(target: Target, output: string, agents: readonly Role
   for (const role of agents) assert.match(read(folder, `${role}.log`), new RegExp(`I am the ${role}\\.`));
 }
 
+/** The review log at the path the command printed. */
+export function reviewLog({ output }: Outcome): { path: string; text: string } {
+  const path = /^review log: (.+)$/m.exec(output)?.[1];
+  assert.ok(path !== undefined, output);
+  return { path, text: read(path) };
+}
+
+/** The sections of the review log whose heading matches, each with its heading. */
+export function reviewLogSections(outcome: Outcome, heading: RegExp): string[] {
+  const sections = reviewLog(outcome).text.split(/^## /m).slice(1);
+  return sections.filter((section) => heading.test(section.split("\n")[0] ?? ""));
+}
+
 export function assertNothingDelivered(target: Target): void {
   assert.deepEqual(target.remoteBranches(), ["develop"]);
   assert.deepEqual(target.pullRequests(), []);

@@ -10,7 +10,8 @@ import {
   BRANCH,
   gate,
   type Outcome,
-  read,
+  reviewLog,
+  reviewLogSections,
   type Role,
   Target,
   TOKEN_FROM_ENV,
@@ -29,17 +30,9 @@ function redGate(commands: string): string {
   return gate(`if test -e greeting.test && ! test -e greeting.txt; then\n${commands}\nfi`);
 }
 
-/** The text of the review log at the path the command printed. */
-function reviewLog({ output }: Outcome): string {
-  const path = /^review log: (.+)$/m.exec(output)?.[1];
-  assert.ok(path !== undefined, output);
-  return read(path);
-}
-
 /** The sections of the review log which are about a fix round. */
 function fixRounds(outcome: Outcome): string[] {
-  const sections = reviewLog(outcome).split(/^## /m).slice(1);
-  return sections.filter((section) => /fix round/i.test(section.split("\n")[0] ?? ""));
+  return reviewLogSections(outcome, /fix round/i);
 }
 
 for (const [when, fixes] of [
@@ -274,7 +267,7 @@ test("a fix round is told of very many undone changes in short, and the review l
   const named = new Set(prompt.match(/w\d{3}\.yml/g)).size;
   assert.ok(named > 0 && named <= 100, `the prompt names ${named} paths`);
   assert.match(prompt, new RegExp(`\\b${300 - named}\\b`), "the prompt does not say how many more there are");
-  assert.match(reviewLog(outcome), /w300\.yml/);
+  assert.match(reviewLog(outcome).text, /w300\.yml/);
 });
 
 for (const [end, last, expected] of [

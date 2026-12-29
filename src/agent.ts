@@ -26,20 +26,9 @@ export interface Answer {
   readonly answer: string;
   /** What it is not sure about; empty when there is nothing. */
   readonly doubts: string;
+  /** How the reviewer says earlier findings were resolved; empty when it names none as resolved. */
+  readonly resolved: string;
 }
-
-/** The tags an agent ends with. */
-type Kind = "done" | "question" | "findings";
-/**
- * The tags the script looks for in the answer of each agent: those that end it, and those of the blocks
- * directly before that. Nobody answers the reviewer, but its question is looked for, so that a `<done>` it
- * mentioned before does not count.
- */
-const ANSWERS: Readonly<Record<Role, { ends: readonly [Kind, ...Kind[]]; before: readonly string[] }>> = {
-  tester: { ends: ["done", "question"], before: ["doubts"] },
-  implementer: { ends: ["done", "question"], before: ["doubts"] },
-  reviewer: { ends: ["done", "question", "findings"], before: ["doubts", "findings"] },
-};
 
 const IDLE_TIMEOUT_SECONDS = 1200;
 /** Git for a script in the sandbox, without what an agent could have set up to run along. */
@@ -70,38 +59,47 @@ export async function runAgent(
   const text = await work(turn, sandbox, logs, tokens).catch((error: unknown) => {
     throw failure(role, reason(error));
   });
-  const said = readAnswer(role, text);
-  if (said === undefined || (role === "reviewer" && said.kind === "question")) {
-    throw failure(role, "it ended without an answer");
-  }
-  const { kind, content, before } = said;
-  const doubts = before.get("doubts") ?? "";
   if (role === "reviewer") {
-    // Whatever the tag: a finding in the wrong place is worth more than a review that seems to find nothing.
-    return { answer: [before.get("findings"), content].filter(Boolean).join("\n\n"), doubts };
+    const review = readReview(text);
+    if (review === undefined) throw failure(role, "it ended without an answer");
+    return review;
   }
-  if (kind === "question") throw new Error(`the ${role} asks: ${content}`);
-  if (role === "implementer" && content === "") throw failure(role, "it gave no commit message");
+  const said = readAnswer(text);
+  if (said === undefined) throw failure(role, "it ended without an answer");
+  const { kind, answer, doubts } = said;
+  if (kind === "question") throw new Error(`the ${role} asks: ${answer}`);
+  if (role === "implementer" && answer === "") throw failure(role, "it gave no commit message");
   await commitLeftovers(role, run, sandbox);
-  return { answer: content, doubts };
+  return { answer, doubts, resolved: "" };
 }
 
-/** The last answer in the text, and the blocks that stand directly before it, by their tag. */
-function readAnswer(role: Role, text: string): { kind: Kind; content: string; before: Map<string, string> } | undefined {
-  const { ends, before: tags } = ANSWERS[role];
-  const endOf = (kind: Kind): number => text.lastIndexOf(`</${kind}>`);
-  const kind = ends.reduce((last, next) => (endOf(next) > endOf(last) ? next : last));
-  const answer = lastBlock(text, kind);
-  if (answer === undefined) return undefined;
-  const before = new Map<string, string>();
-  let rest = text.slice(0, answer.start).trimEnd();
-  for (;;) {
-    const tag = tags.find((name) => !before.has(name) && rest.endsWith(`</${name}>`));
-    const block = tag === undefined ? undefined : lastBlock(rest, tag);
-    if (tag === undefined || block === undefined) return { kind, content: answer.content, before };
-    before.set(tag, block.content);
-    rest = rest.slice(0, block.start).trimEnd();
-  }
+/** The last answer in the text of the tester or the implementer, and the doubts that stand directly before it. */
+function readAnswer(text: string): { kind: "done" | "question"; answer: string; doubts: string } | undefined {
+  const kind = text.lastIndexOf("</done>") > text.lastIndexOf("</question>") ? "done" : "question";
+  const block = lastBlock(text, kind);
+  if (block === undefined) return undefined;
+  const before = text.slice(0, block.start).trimEnd();
+  const doubts = before.endsWith("</doubts>") ? lastBlock(before, "doubts")?.content : undefined;
+  return { kind, answer: block.content, doubts: doubts ?? "" };
+}
+
+/**
+ * The last block of each kind in the text of the reviewer, wherever it stands: a wasted review round costs less
+ * than a finding that is lost. For the same reason, text inside `<done>` counts as findings. Without such a block,
+ * or when a question comes last, there is no answer: nobody is there to answer the reviewer.
+ */
+function readReview(text: string): Answer | undefined {
+  const [findings, done, doubts, resolved] = ["findings", "done", "doubts", "resolved"].map((tag) =>
+    lastBlock(text, tag),
+  );
+  if (findings === undefined && done === undefined) return undefined;
+  const answered = Math.max(text.lastIndexOf("</findings>"), text.lastIndexOf("</done>"));
+  if (text.lastIndexOf("</question>") > answered) return undefined;
+  return {
+    answer: [findings?.content, done?.content].filter(Boolean).join("\n\n"),
+    doubts: doubts?.content ?? "",
+    resolved: resolved?.content ?? "",
+  };
 }
 
 /** The last block of this tag in the text. Its content can itself mention the tag. */
@@ -197,6 +195,8 @@ export async function reset(run: Run, sandbox: Sandbox, commit: string): Promise
   // First what was left open; without such a thing these commands change nothing. Then HEAD, so that no other
   // branch moves. The second -f of `clean` is for a repository in a new folder. The loop is for submodules and
   // other repositories in this one: a commit checked out there would get into the implementer's next commit.
+  // A prefix, or an error in its place, says that there is no repository at the path. One without a commit
+  // stays as it is, because there is nothing in it to deliver.
   const { exitCode, stderr } = await sandbox.exec(`
     ${SANDBOX_GIT}
     for command in rebase am cherry-pick; do git $command --quit; done > /dev/null 2>&1
@@ -205,9 +205,9 @@ export async function reset(run: Run, sandbox: Sandbox, commit: string): Promise
     git reset --quiet --hard ${commit} &&
     git clean --quiet -d -f -f &&
     git -c core.quotePath=false ls-files --stage | while read -r mode recorded stage path; do
-      test "$mode" = 160000 && test -e "$path/.git" || continue
-      test "$(git -C "$path" rev-parse HEAD)" = "$recorded" ||
-        git -C "$path" checkout --quiet --force --detach "$recorded" || exit 1
+      test "$mode" = 160000 && test -z "$(git -C "$path" rev-parse --show-prefix 2>&1)" || continue
+      git -C "$path" checkout --quiet --force --detach "$recorded" && git -C "$path" clean --quiet -d -f -f ||
+        ! git -C "$path" rev-parse --quiet --verify HEAD > /dev/null || exit 1
     done`);
   if (exitCode !== 0) throw new Error(firstLine(stderr));
 }

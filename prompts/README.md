@@ -6,6 +6,8 @@ live here.
 
 - [tester.md](tester.md), [implementer.md](implementer.md) and [reviewer.md](reviewer.md): one prompt per
   agent, for its first turn.
+- [findings.md](findings.md) and [review-again.md](review-again.md): what the implementer and then the reviewer
+  get in a review round, each in the same session as its first prompt.
 - [fix.md](fix.md): what the implementer gets in a fix round, in the same session as its first prompt.
 - [rules.md](rules.md): the author's rules for building, for all agents. The script puts them where the
   prompt of a first turn says `{{RULES}}`.

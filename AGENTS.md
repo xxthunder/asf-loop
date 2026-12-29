@@ -22,9 +22,9 @@ The folders:
   sandbox off with `ASF_LOOP_SANDBOX=off`, except those that look into the real one
   (`network.test.ts`, `sandbox.test.ts`, one in `fix-rounds.test.ts`). Where Bubblewrap cannot run,
   those are skipped, but fail on the CI.
-- `prompts/`: the prompt of each agent, a file of its own, the prompt of a fix round, and `rules.md`, the
-  author's rules for building, which every agent gets. Its [README](prompts/README.md) names the source of
-  what is borrowed.
+- `prompts/`: the prompt of each agent, a file of its own, the prompts of a review round and of a fix
+  round, and `rules.md`, the author's rules for building, which every agent gets. Its
+  [README](prompts/README.md) names the source of what is borrowed.
 - `vendor/`: submodules that no agent works in. The command runs `backlog.py` and `host.py` from
   `xxthunder-agentic-skills`, and gives the reviewer the general rubric, `asf/rubric.md`, from
   `zettelkasten-template`.

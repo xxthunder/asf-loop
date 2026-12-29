@@ -12,14 +12,20 @@ export interface Entry {
   readonly title: string;
   /** The red gate a fix round is for. */
   red?: GateResult;
+  /** The findings a review round is for. */
+  start?: string;
   /** The implementer's changes to protected files. */
   changes?: {
     readonly undone: readonly string[];
     /** Those that could not be undone. */
     readonly left: readonly string[];
   };
-  /** What the reviewer found; empty when it found nothing. */
+  /** How the reviewer says findings of the round were resolved; empty when it names none as resolved. */
+  resolved?: string;
+  /** What the reviewer found, in a review round what is left; empty when there is nothing. */
   findings?: string;
+  /** The doubts the reviewer leaves; empty when there are none. */
+  doubts?: string;
   /** The gate's verdict at the end of the step. */
   verdict?: GateResult;
   /** Why the run stopped in this step. */
@@ -51,13 +57,15 @@ export class ReviewLog {
     }
   }
 
-  #append({ title, red, changes, findings, verdict, stopped }: Entry): void {
+  #append({ title, red, start, changes, resolved, findings, doubts, verdict, stopped }: Entry): void {
     const parts = [
       ...(existsSync(this.#file) ? [] : [`# Review log of ${this.#itemId}`]),
       `## ${title}`,
       ...(red === undefined ? [] : [`The gate was red before (exit code ${red.exitCode}):`, quotedEnd(red.output)]),
+      ...(start === undefined ? [] : ["The round is for these findings:", quote(start)]),
       ...(changes === undefined ? [] : changesText(changes)),
-      ...(findings === undefined ? [] : findingsText(findings)),
+      ...(findings === undefined ? [] : start === undefined ? foundText(findings) : leftText(findings, resolved)),
+      ...(doubts ? ["The doubts the reviewer leaves:", quote(doubts)] : []),
       ...(verdict === undefined ? [] : [verdictText(verdict)]),
       ...(stopped === undefined ? [] : ["The run stopped here:", quote(stopped)]),
     ];
@@ -73,8 +81,19 @@ function changesText({ undone, left }: NonNullable<Entry["changes"]>): string[] 
   ];
 }
 
-function findingsText(findings: string): string[] {
+function foundText(findings: string): string[] {
   return findings === "" ? ["The reviewer found nothing."] : ["The reviewer found:", quote(findings)];
+}
+
+function leftText(findings: string, resolved = ""): string[] {
+  return [
+    ...(resolved === ""
+      ? ["The reviewer names no finding as resolved."]
+      : ["How the findings were resolved, as the reviewer says:", quote(resolved)]),
+    ...(findings === ""
+      ? ["The reviewer has no finding any more."]
+      : ["The findings after the round:", quote(findings)]),
+  ];
 }
 
 function verdictText({ exitCode }: GateResult): string {

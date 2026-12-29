@@ -225,17 +225,22 @@ test("under Open stand the doubts of the reviewer, then those of the implementer
   assert.deepEqual(open.match(/^> .*$/gm), ["> A doubt of the reviewer.", "> A doubt of the last fix round."]);
 });
 
-test("an empty block of findings counts as no findings", (t) => {
-  // Arrange
-  const target = new Target(t, { agents: { reviewer: { says: "<findings>\n</findings>" } } });
+for (const [answer, says] of [
+  ["an empty block of findings", "<findings>\n</findings>"],
+  ["an empty block of findings before an empty <done>", "<findings>\n</findings>\n<done></done>"],
+] as const) {
+  test(`${answer} counts as no findings`, (t) => {
+    // Arrange
+    const target = new Target(t, { agents: { reviewer: { says } } });
 
-  // Act
-  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+    // Act
+    const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
-  // Assert
-  assert.equal(exitCode, 0, output);
-  assert.deepEqual(target.events().slice(-2), ["reviewer", "gate green"]);
-});
+    // Assert
+    assert.equal(exitCode, 0, output);
+    assert.deepEqual(target.events().slice(-2), ["reviewer", "gate green"]);
+  });
+}
 
 /** A reviewer that notes the commit it reads and then does this to the worktree. */
 function meddles(work: string): Partial<Agent> {
@@ -303,6 +308,108 @@ test("the reset after the review keeps the files git ignores, such as installed 
   assert.equal(exitCode, 0, output);
   assertReset(target);
   assert.equal(read(target.worktree("ABC-001"), "packages", "one"), "installed\n");
+});
+
+/** Commits a repository inside the worktree as a link to its second commit, and notes that commit. */
+const COMMITS_A_REPOSITORY = `git init -q nested
+  git -C nested commit -q --allow-empty -m one; git -C nested commit -q --allow-empty -m two
+  git -C nested rev-parse HEAD > @root@/recorded; git add .; git commit -q -m 'work in progress'`;
+
+/** Lists the submodule at this path, with a URL that nothing can fetch. */
+function gitmodules(path: string): string {
+  return `[submodule "${path}"]\n\tpath = ${path}\n\turl = https://example.com/${path}.git\n`;
+}
+
+test("a run delivers a repository the implementer committed that .gitmodules does not list", (t) => {
+  // Arrange
+  const target = new Target(t, {
+    files: { "scripts/gate": gate(), ".gitmodules": gitmodules("other") },
+    agents: { implementer: { work: `echo hello > greeting.txt; ${COMMITS_A_REPOSITORY}` } },
+  });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  assert.equal(target.inRemote("rev-parse", `${BRANCH}:nested`), read(target.root, "recorded").trim());
+});
+
+for (const [what, files] of [
+  ["a submodule", { ".gitmodules": gitmodules("nested") }],
+  ["a repository no .gitmodules lists", {}],
+] as const) {
+  test(`${what} is delivered at the commit the implementer recorded, not the one the reviewer checked out`, (t) => {
+    // Arrange: the fix round commits everything it finds in the worktree
+    const target = new Target(t, {
+      files: { "scripts/gate": gate(), ...files },
+      agents: {
+        implementer: { work: COMMITS_A_REPOSITORY },
+        reviewer: { work: "git -C nested checkout -q --detach HEAD~1" },
+        fixes: [{ work: "echo hello > greeting.txt; git add .; git commit -q -m again" }],
+      },
+    });
+
+    // Act
+    const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+    // Assert
+    assert.equal(exitCode, 0, output);
+    assert.equal(target.inRemote("rev-parse", `${BRANCH}:nested`), read(target.root, "recorded").trim());
+  });
+}
+
+test("the next turn of the implementer finds no change the reviewer left inside a nested repository", (t) => {
+  // Arrange
+  const target = new Target(t, {
+    agents: {
+      implementer: {
+        work: `git init -q nested; echo old > nested/old.txt; git -C nested add .; git -C nested commit -q -m one
+          git add .; git commit -q -m 'work in progress'`,
+      },
+      reviewer: { work: "echo changed > nested/old.txt; echo new > nested/new.txt" },
+      fixes: [
+        {
+          work: `{ cat nested/old.txt; git -C nested status --porcelain; } > @root@/found
+            echo hello > greeting.txt`,
+        },
+      ],
+    },
+  });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  assert.equal(read(target.root, "found"), "old\n");
+});
+
+test("a rebase the reviewer leaves open is over in the next turn of the implementer", (t) => {
+  // Arrange: the work of the reviewer fails when no rebase is open at its end
+  const target = new Target(t, {
+    agents: {
+      implementer: { work: "echo hello > wrong.txt" },
+      reviewer: {
+        work: `GIT_SEQUENCE_EDITOR="sed -i '1s/^pick/edit/'" git rebase -q -i HEAD~1
+          test -d "$(git rev-parse --git-path rebase-merge)"`,
+      },
+      fixes: [
+        {
+          work: `for name in rebase-merge rebase-apply; do
+              if test -e "$(git rev-parse --git-path $name)"; then echo $name; fi
+            done > @root@/rebases; echo hello > greeting.txt`,
+        },
+      ],
+    },
+  });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  assert.equal(read(target.root, "rebases"), "");
 });
 
 test("a reviewer that fails stops the run with its failure, and what it changed is gone", (t) => {

@@ -32,17 +32,39 @@ export function implementerPrompt(run: Run): Prompt {
   return firstPrompt("implementer.md", run);
 }
 
-export function reviewerPrompt(run: Run, { tip, message, doubts }: WorkToReview): Prompt {
+export function reviewerPrompt(run: Run, work: WorkToReview): Prompt {
   return firstPrompt("reviewer.md", run, {
+    ...workArgs(run, work),
     REPOSITORY_RUBRIC:
       run.rubricFile === undefined
         ? "The repository has no rubric of its own."
         : `The rubric of the repository: \`${run.rubricFile}\``,
     GENERAL_RUBRIC: run.generalRubric,
+  });
+}
+
+/** For the implementer's work after a review round; `lastTip` is the commit the review before it read. */
+export function reviewAgainPrompt(run: Run, work: WorkToReview, lastTip: string): Prompt {
+  return {
+    promptFile: join(PROMPTS, "review-again.md"),
+    promptArgs: { ...workArgs(run, work), DIFF_SINCE: `git diff ${lastTip} ${work.tip}` },
+  };
+}
+
+function workArgs(run: Run, { tip, message, doubts }: WorkToReview): Prompt["promptArgs"] {
+  return {
     DIFF: `git diff ${run.base} ${tip}`,
     MESSAGE: quote(message),
     DOUBTS: doubts === "" ? "It reports no doubts." : quote(doubts),
-  });
+  };
+}
+
+/** For what a review found and the paths whose change in the turn before was undone. */
+export function findingsPrompt(run: Run, findings: string, undone: readonly string[]): Prompt {
+  return {
+    promptFile: join(PROMPTS, "findings.md"),
+    promptArgs: { GATE: run.gate, FINDINGS: quote(findings), UNDONE: undoneText(undone) },
+  };
 }
 
 /** For a red gate and the paths whose change in the turn before was undone. */
@@ -53,12 +75,14 @@ export function fixPrompt(run: Run, red: GateResult, undone: readonly string[]):
       GATE: run.gate,
       EXIT_CODE: red.exitCode,
       OUTPUT: quotedEnd(red.output),
-      UNDONE:
-        undone.length === 0
-          ? "The script undid none of your changes."
-          : `Before the gate ran, the script undid your changes to these files:\n\n${shortPathList(undone)}`,
+      UNDONE: undoneText(undone),
     },
   };
+}
+
+function undoneText(undone: readonly string[]): string {
+  if (undone.length === 0) return "The script undid none of your changes.";
+  return `After your last turn, the script undid your changes to these files:\n\n${shortPathList(undone)}`;
 }
 
 function firstPrompt(file: string, run: Run, more: Prompt["promptArgs"] = {}): Prompt {

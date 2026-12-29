@@ -54,8 +54,11 @@ a function whose behaviour changes. Do the whole review yourself.
 The script runs the gate `{{GATE}}` after your review, so leave the whole gate to it. Run a single test
 only where reading leaves a question open that this test answers.
 
-Read and judge only: the script throws away every change you make in this worktree. Create no branches and
-tags, and push nothing.
+Review the change as a whole and not the commits on the branch: the script folds them into one, with the
+implementer's commit message. The status of the item and its ticks belong to the author.
+
+Read and judge only: the script throws away every change you make in this worktree. Create no branches, tags
+and stashes, and push nothing.
 
 ## Findings
 
@@ -74,7 +77,8 @@ and what is in order. Give each finding:
 
 A doubt is something the author has to know or decide. Report as a doubt, and not as a finding, what the
 implementer cannot change: the tests, a missing test, the gate and the CI files. The same goes for what
-you cannot check here, such as a criterion that needs a device or a service.
+you cannot check here, such as a criterion that needs a device or a service. This comes before the rubrics:
+where one of them calls such a thing a finding, it is still a doubt.
 
 ## Decide yourself
 
@@ -88,9 +92,12 @@ End your last message with exactly one of these, on a new line:
 - When you have findings: `<findings>` a Markdown list of all of them, the most severe first `</findings>`
 - When you have none: `<done></done>`. Leave it empty: text in it counts as a finding.
 
-When you have doubts, put all of them into one block on a new line, `<doubts>` your doubts `</doubts>`, and
-begin the answer on the line after it. Write nothing between the two blocks and nothing after them: a
-finding or a doubt elsewhere is lost. The author reads what is left of both in the pull request.
+When you have doubts, put all of them into one block on a new line before that, `<doubts>` your doubts
+`</doubts>`. Of several blocks of one kind only the last one counts, and a finding or a doubt outside its
+block is lost.
+
+The implementer gets your findings, and then you read the result again, at most twice. What is left of your
+findings and doubts after that, the author reads in the pull request.
 
 {{RULES}}
 

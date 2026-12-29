@@ -218,10 +218,16 @@ const OTHER_ANSWERS: readonly Failure[] = [
     reason: "failed: \\S",
   },
 ];
+/** Nobody answers a question of the reviewer, so it is no answer. */
+const A_QUESTION: Failure = {
+  name: "asks a question",
+  agent: { says: "Not <done>yet</done>. <question>Is a farewell part of it?</question>" },
+  reason: "failed: \\S",
+};
 for (const [role, failures, ran] of [
   ["tester", [...FAILURES, ...OTHER_ANSWERS], ["tester"]],
   ["implementer", [...FAILURES, ...OTHER_ANSWERS], ["tester", "implementer"]],
-  ["reviewer", FAILURES, ["tester", "implementer", "reviewer"]],
+  ["reviewer", [...FAILURES, A_QUESTION], ["tester", "implementer", "reviewer"]],
 ] as const) {
   for (const { name, agent, reason } of failures) {
     stops(`when the ${role} ${name}`, {

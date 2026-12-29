@@ -41,6 +41,11 @@ _Avoid_: release, deployment, landing
 What changes, how it was tested and what is left, for a reader who did not follow the run.
 _Avoid_: report, summary
 
+**Review round**:
+A further turn of the implementer after findings of the reviewer, and then a further turn of the reviewer. Each
+continues its session. A run has at most two. They do not count as fix rounds.
+_Avoid_: iteration, second review
+
 **Fix round**:
 A further turn of the implementer, in the same session, after a red gate on its work. A run has at most two.
 No reviewer reads what it changes.
@@ -48,7 +53,8 @@ _Avoid_: retry, iteration, attempt
 
 **Review log**:
 What happened to the implementer's work in a run, for the author: which changes were undone, what the reviewer
-found, and what the gate said or why the run stopped before. It is not part of the evidence package.
+found and left as doubts, how findings were resolved, and what the gate said or why the run stopped before. It
+is not part of the evidence package.
 _Avoid_: protocol, history
 
 ## The agents

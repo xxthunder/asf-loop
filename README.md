@@ -9,8 +9,8 @@ You describe the work in a Markdown file in `docs/backlog/`, with acceptance cri
 command with the ID of that item. You come back to a pull request that says what changed and how it was
 tested, or to the reason why the run stopped.
 
-**Status**: in progress. What the reviewer finds is not fixed yet: it stands in the pull request, so read it
-with care. What comes next is in the [backlog](docs/backlog/README.md).
+**Status**: in progress. A run builds an item and opens the pull request. What comes next is in the
+[backlog](docs/backlog/README.md).
 
 | Document | Answers |
 | --- | --- |
@@ -144,8 +144,9 @@ A run goes through these steps:
 3. The implementer makes them pass. The command undoes what it changed in the tester's files, the gate
    script and the CI files.
 4. The reviewer reads the whole change: first whether it is what the item asks for, then how well it is
-   built. It also judges the doubts of the implementer. Its findings and the doubts that are left stand in
-   the pull request and do not stop the run. Nothing the reviewer changes is delivered.
+   built. It also judges the doubts of the implementer. Its findings go back to the implementer, and it reads
+   the result again, for at most two review rounds. The findings and doubts that are left stand in the pull
+   request and do not stop the run. Nothing the reviewer changes is delivered.
 5. The gate has to be green. A red gate goes back to the implementer with its output, for at most two fix
    rounds.
 6. Tests and code become one commit, which is pushed and gets a pull request. Its body says what
@@ -164,11 +165,12 @@ work gets the branch `feature/<item-id>-<slug>` and the worktree
 | 1 | The run stopped. The message names the reason; nothing was delivered, unless the pull request alone was refused |
 | 2 | The run did not start. The message says what is missing or in the way; nothing was changed |
 
-Branch and worktree stay after every run that started; remove them before the next run of the same
-item. The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and so does the
-review log, `review-log.md`. It says what was undone in each turn of the implementer, what the reviewer
-found and what the gate said. The command says where they are. After a refused push or pull request,
-that folder also holds what is left to deliver, and the message gives the command for it.
+Branch and worktree stay after every run that started; remove them before the next run of the same item.
+The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and so does the review log,
+`review-log.md`. It says what was undone in each turn of the implementer, what the reviewer found and left
+as doubts, how findings were resolved and what the gate said. The command says where they are. After a
+refused push or pull request, that folder also holds what is left to deliver, and the message gives the
+command for it.
 
 Some limits:
 
@@ -190,9 +192,10 @@ Some limits:
 
   A `.gitattributes` the implementer changes can also alter how a protected file reads in the checkout.
 - The reviewer does not see what a fix round changes, so look at it yourself when the review log names one.
-- A branch or tag the reviewer creates stays in your repository. It is not delivered.
+- A branch, tag or stash the reviewer creates stays in your repository. It is not delivered.
 - A change the reviewer makes to a file that git ignores, such as an installed dependency, stays in the
-  worktree. It is not delivered, and the gate, which runs on a fresh checkout, does not see it.
+  worktree, and the implementer goes on working with it. It is not delivered, and the gate, which runs on a
+  fresh checkout, does not see it.
 - A run cannot build an item for which the implementer has to change the gate script or a CI file: the
   command undoes that change.
 

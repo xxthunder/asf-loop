@@ -262,9 +262,9 @@ test("a commit message that mentions the tags of doubts arrives whole and gives 
   assert.doesNotMatch(target.prompt("reviewer"), /^> words$/m);
 });
 
-test("doubts the reviewer mentions on its way to the answer are not its doubts", (t) => {
+test("the last block of doubts in the answer of the reviewer counts, also when it goes on after it", (t) => {
   // Arrange
-  const says = answer("<doubts>is the file there?</doubts>\nI looked, and it is. Nothing is left to report.\n");
+  const says = answer("<doubts>Is the file there?</doubts>\nIt is.\n<doubts>Is it polite?</doubts>\nThat is all.");
   const target = new Target(t, { agents: { reviewer: { says } } });
 
   // Act
@@ -272,7 +272,7 @@ test("doubts the reviewer mentions on its way to the answer are not its doubts",
 
   // Assert
   assert.equal(exitCode, 0, output);
-  assert.equal(sections(target).get("## Open"), NOTHING_LEFT_OPEN);
+  assert.deepEqual(sections(target).get("## Open")?.match(/^> .*$/gm), ["> Is it polite?"]);
 });
 
 test("what the tester says when it is done reaches neither the commit nor the pull request", (t) => {

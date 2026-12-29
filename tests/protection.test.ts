@@ -9,6 +9,7 @@ import {
   gate,
   type Outcome,
   read,
+  reviewLog,
   Target,
   type TargetOptions,
 } from "./target.ts";
@@ -43,13 +44,6 @@ function implement(t: TestContext, work: string, options: TargetOptions = {}): {
 /** How the delivered commit differs from the default branch. */
 function delivered(target: Target): string {
   return target.inRemote("diff", "--name-status", "--no-renames", "develop", BRANCH);
-}
-
-/** The review log at the path the command printed. */
-function reviewLog({ output }: Outcome): { path: string; text: string } {
-  const path = /^review log: (.+)$/m.exec(output)?.[1];
-  assert.ok(path !== undefined, output);
-  return { path, text: read(path) };
 }
 
 for (const [change, work] of [
