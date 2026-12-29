@@ -28,6 +28,7 @@ export interface Run {
 export function start(itemId: string, repoPath: string): Run {
   const repo = git(repoPath, "rev-parse", "--show-toplevel");
   const originUrl = git(repo, "remote", "get-url", "origin");
+  refusePassword(repo);
   const { defaultBranch, tip } = readRemote(repo);
   git(repo, "fetch", "--quiet", "--no-tags", "origin", defaultBranch);
   return inCheckout(repo, tip, (checkout) => {
@@ -48,6 +49,26 @@ export function start(itemId: string, repoPath: string): Run {
     }
     return { repo, originUrl, defaultBranch, item, branch, base, worktree, gate, delivery };
   });
+}
+
+/**
+ * The sandbox shows the configuration of the repository, and each checkout for the gate gets the
+ * address of origin. The message leaves the address out.
+ */
+function refusePassword(repo: string): void {
+  // As written, then as git resolves them with `insteadOf`.
+  const addresses = [
+    ...git(repo, "config", "--list", "-z").split("\0").filter((entry) => /^remote\.origin\.(?:push)?url\n/.test(entry)),
+    git(repo, "remote", "get-url", "--all", "origin"),
+    git(repo, "remote", "get-url", "--all", "--push", "origin"),
+  ];
+  // Any `:` before any `@`, because a password can hold a `/` or an `@` as it is.
+  if (addresses.some((address) => /https?:\/\/.*:.*@/i.test(address))) {
+    throw new Error(
+      "an address of origin holds a password, which every agent could read: " +
+        "take it out and let a credential helper sign in",
+    );
+  }
 }
 
 /** Asks the remote itself: the local copy of its default branch can be missing or out of date. */

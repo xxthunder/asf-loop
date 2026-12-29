@@ -102,9 +102,14 @@ Each line begins with the result. The check prints no key and no token.
 | `cannot check` | Nothing was checked, for example because the sandbox cannot run, there is no token, or a proxy address or certificate path is refused. The line gives the reason |
 
 The check does not look for keys in other places: a folder that `GH_CONFIG_DIR` or `XDG_CONFIG_HOME`
-names, a keyring, or an `IdentityFile` outside `~/.ssh`.
+names, a keyring, an `IdentityFile` outside `~/.ssh`, or the `.git/config` of the target repository.
 
 The exit code is 0 when nothing failed, 1 after a `FAILED` and 2 after `cannot check`.
+
+The sandbox shows the `.git/config` of the target repository. A run therefore does not start when an
+http or https address of `origin` holds a password: use a credential helper instead. Nothing checks the
+rest of that file, so keep keys out of it too, for example in `http.extraHeader`, in the address of
+another remote or as a user name.
 
 The command starts only where Bubblewrap runs. It therefore starts neither on macOS nor on native
 Windows.

@@ -102,6 +102,70 @@ refuses(
   /Bubblewrap/,
 );
 
+/** Lets git reach local paths only: a run that asks another address ends there, without a network. */
+const NO_NETWORK: NodeJS.ProcessEnv = { GIT_ALLOW_PROTOCOL: "file" };
+
+// The sandbox shows the configuration of the repository, so a password in it would reach the agents.
+for (const [where, config, password] of [
+  ["the URL of origin", { "remote.origin.url": "https://author:hunter2@example.com/target.git" }, ["hunter2"]],
+  ["the push URL of origin", { "remote.origin.pushurl": "http://author:hunter2@example.com/target.git" }, ["hunter2"]],
+  [
+    "the URL of origin, with a slash in it",
+    { "remote.origin.url": "https://author:s3kr1t/t0ken@example.com/target.git" },
+    ["s3kr1t", "t0ken"],
+  ],
+  [
+    "what insteadOf makes of the URL of origin",
+    {
+      "remote.origin.url": "https://example.com/target.git",
+      "url.https://author:hunter2@example.com/.insteadOf": "https://example.com/",
+    },
+    ["hunter2"],
+  ],
+  [
+    "what pushInsteadOf makes of the URL of origin",
+    {
+      "remote.origin.url": "https://example.com/target.git",
+      "url.https://author:hunter2@example.com/.pushInsteadOf": "https://example.com/",
+    },
+    ["hunter2"],
+  ],
+] as const) {
+  refuses(
+    `with a password in ${where}, and names a credential helper instead`,
+    {
+      unsaid: password,
+      arrange: (target) => {
+        for (const [key, value] of Object.entries(config)) target.git("config", key, value);
+        return NO_NETWORK;
+      },
+    },
+    "ABC-001",
+    /not started: /,
+    /origin/,
+    /password/,
+    /credential helper/,
+  );
+}
+
+for (const [what, address, transport] of [
+  ["a user name alone in its https URL", "https://author@example.com/target.git", "https"],
+  ["an ssh address", "git@example.com:target.git", "ssh"],
+] as const) {
+  test(`a run gets as far as asking the remote where origin holds ${what}`, (t) => {
+    // Arrange
+    const target = new Target(t);
+    target.git("remote", "set-url", "origin", address);
+
+    // Act
+    const { exitCode, output } = target.run(["ABC-001", target.repo], NO_NETWORK);
+
+    // Assert
+    assert.equal(exitCode, 2, output);
+    assert.match(output, new RegExp(`not started: .*transport '${transport}' not allowed`));
+  });
+}
+
 test("a run does not start in a folder that is no repository", (t) => {
   // Arrange
   const target = new Target(t);
