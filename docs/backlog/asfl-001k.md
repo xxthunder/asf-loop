@@ -52,3 +52,36 @@ Decided by the author on 2026-12-29:
 - **Five decisions become ADRs**: a script and not an agent drives the run; a repository of its own on top of Sandcastle; agents and the gate run in the sandbox, and the delivery happens outside from a clone of its own; the target repository names its gate and delivery in fixed lines; the prompts are in this repository, and no plugins are installed in the sandbox.
 - **The glossary defines** author, target repository, run, not started, stop, base, tester, implementer, delivery and evidence package. The delivery clone is a building block and belongs to the architecture.
 - **The diagram of the building blocks shows about eight**, not each file. Helpers are named in the text only.
+
+## Evidence
+
+### Item
+
+ASFL-001k: [The documentation shows how the loop is built and stays true](asfl-001k.md)
+
+### What changes
+
+The repository now describes how the command is built ([architecture](../architecture.md)), why it is built that way ([five decisions](../adr/README.md)), what its words mean ([glossary](../../GLOSSARY.md)) and how a change gets in ([contributing](../../CONTRIBUTING.md)). The [README](../../README.md) describes only what works today. A rule in [AGENTS.md](../../AGENTS.md) keeps the documents true: whoever changes a building block, the flow, the border or a word updates them in the same change.
+
+No code changes.
+
+### Tests
+
+| Where | What ran | Result |
+| --- | --- | --- |
+| Locally | `scripts/gate` | green, 126 tests, none skipped |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52525588136) | green, 126 tests, none skipped |
+| Locally | a check of the relative links and anchors, and a request to each external link | no broken link |
+| Review by an independent agent | each statement and each diagram against the code | 14 findings, all fixed |
+| Locally, in GitHub's own Mermaid renderer | the four diagrams in dark mode, and all but the border of the sandbox in light mode | drawn without an error |
+| On GitHub, in a headless browser | the page `docs/architecture.md` | not shown: "Unable to render rich display" for all four diagrams. The cause is not found |
+
+### Your steps
+
+1. Open [the architecture](../architecture.md) on GitHub in a normal browser, and check that it shows the four diagrams in light and dark mode.
+2. Read the documents.
+3. Close the item.
+
+### Open
+
+- Whether GitHub shows the diagrams in a normal browser. The headless browser shows the diagrams of another repository, but not these. No follow-up item before the author has looked.
