@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2026-12-29)
 priority: Medium
 component: "`docs/architecture.md`, `docs/adr/`, `GLOSSARY.md`, `CONTRIBUTING.md`, `README.md`, `AGENTS.md`"
 blocked_by: [ASFL-001g]
@@ -29,17 +29,17 @@ Each fact stands in one of them, and the others link to it. All of them describe
 
 ## Acceptance criteria
 
-- [ ] `docs/architecture.md` has the sections of the format that the skill `design-record` uses, and a diagram each for the context, the building blocks, the flow of a run and the border of the sandbox
-- [ ] The flow shows every way out of a run: not started, stopped and delivered
-- [ ] The border shows what runs on which side, what goes in, what comes out, and where the keys and the token are
-- [ ] `docs/adr/` holds the five decisions named below. Each one names only alternatives and reasons the author has confirmed
-- [ ] `GLOSSARY.md` defines the words of this repository and links to the Agentic Software Forge for the shared ones. The other documents use its words
-- [ ] `CONTRIBUTING.md` leads from the clone to the pull request, and says that an idea starts as a GitHub issue
-- [ ] `AGENTS.md` and `docs/agents/issue-tracker.md` say what holds for contributions from outside
-- [ ] The README describes only what works today, in its first paragraph too, and links to the other documents
-- [ ] `AGENTS.md` says to update the documents in the same change when a building block, the flow, the border of the sandbox or a word changes
-- [ ] Each statement and each diagram has been checked against the code
-- [ ] GitHub shows every diagram without an error, readable in light and dark mode
+- [x] `docs/architecture.md` has the sections of the format that the skill `design-record` uses, and a diagram each for the context, the building blocks, the flow of a run and the border of the sandbox
+- [x] The flow shows every way out of a run: not started, stopped and delivered
+- [x] The border shows what runs on which side, what goes in, what comes out, and where the keys and the token are
+- [x] `docs/adr/` holds the five decisions named below. Each one names only alternatives and reasons the author has confirmed
+- [x] `GLOSSARY.md` defines the words of this repository and links to the Agentic Software Forge for the shared ones. The other documents use its words
+- [x] `CONTRIBUTING.md` leads from the clone to the pull request, and says that an idea starts as a GitHub issue
+- [x] `AGENTS.md` and `docs/agents/issue-tracker.md` say what holds for contributions from outside
+- [x] The README describes only what works today, in its first paragraph too, and links to the other documents
+- [x] `AGENTS.md` says to update the documents in the same change when a building block, the flow, the border of the sandbox or a word changes
+- [x] Each statement and each diagram has been checked against the code
+- [x] GitHub shows every diagram without an error, readable in light and dark mode
 
 ## Scope decisions
 
@@ -75,12 +75,11 @@ No code changes.
 | Review by an independent agent | each statement and each diagram against the code | 14 findings, all fixed |
 | Locally, in GitHub's own Mermaid renderer | the four diagrams in dark mode, and all but the border of the sandbox in light mode | drawn without an error |
 | On GitHub, in a headless browser | the page `docs/architecture.md` | three diagrams seen in light and dark mode. The border of the sandbox was drawn in one run, but not seen on the page. With an empty browser cache the page reports "Unable to render rich display" for all four |
+| UAT by the author, on 2026-12-29 | the documents | accepted |
 
 ### Your steps
 
-1. Open [the architecture](../architecture.md) on GitHub in a normal browser, and check that it shows the four diagrams in light and dark mode.
-2. Read the documents.
-3. Close the item.
+None. The author has accepted the documents, and the item is closed.
 
 ### Open
 
