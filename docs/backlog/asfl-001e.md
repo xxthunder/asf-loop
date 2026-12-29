@@ -30,6 +30,12 @@ The review rounds have their own count and use up no fix round of the gate.
 - [ ] Findings still open after two rounds stand under Open in the evidence package, and the run goes on
 - [ ] The review log names the findings of each round and how each was resolved
 
+## Scope decisions
+
+Decided by the author on 2026-12-29:
+
+- **The reviewer works in the sandbox and the worktree the agents already share**, in a session of its own. A checkout of its own would cost a large repository gigabytes and show the reviewer nothing more. The script notes the commit before the review and resets the worktree to it afterwards, so nothing the reviewer changes reaches the delivery or the implementer.
+
 ## Technical notes
 
 - The prompt starts from `task-reviewer-prompt.md` of `superpowers` 7.0.2 (MIT), without what it says to and about a leading agent.
