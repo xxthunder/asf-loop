@@ -3,11 +3,19 @@ import { join } from "node:path";
 import { createSandbox, type Sandbox, type SandboxProvider } from "@ai-hero/sandcastle";
 import { bwrap } from "@ai-hero/sandcastle/sandboxes/bwrap";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
+import { networkSettings } from "./network.ts";
 
-/** The sandbox agents and the gate run in. Throws where Bubblewrap cannot run. */
+/**
+ * The sandbox agents and the gate run in. Throws where Bubblewrap cannot run, and on network
+ * settings that cannot go in.
+ */
 export function sandboxProvider(): SandboxProvider {
+  // Before the switch, so that a refusal does not depend on the sandbox.
+  const { env, files } = networkSettings();
   // For the tests of this repository only.
-  return process.env["ASF_LOOP_SANDBOX"] === "off" ? noSandbox() : bwrap();
+  if (process.env["ASF_LOOP_SANDBOX"] === "off") return noSandbox();
+  const mounts = files.map((path) => ({ hostPath: path, sandboxPath: path, readonly: true }));
+  return bwrap({ env, mounts });
 }
 
 /** A sandbox that works directly in a checkout. */

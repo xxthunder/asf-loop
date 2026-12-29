@@ -52,6 +52,14 @@ The token for Claude goes into the file `~/.config/asf-loop/token`, which only y
 A token in the environment, `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, comes before the one
 in the file. Without a token, or with a file that others can access, the run does not start.
 
+Behind a proxy, the command passes your settings on into the sandbox: `HTTPS_PROXY`, `HTTP_PROXY`,
+`NO_PROXY` and their lower-case forms, and the variables that name an extra CA certificate, such as
+`NODE_EXTRA_CA_CERTS`, with the file or folder each one names. Inside, such a variable holds the
+resolved path: absolute, with links followed. The target repository needs nothing for this. The
+certificate variables are passed on without a proxy too, for a CA of your own. A proxy address with an
+`@`, as a user name or password has it, is refused, and so is a certificate path that
+does not exist: the run does not start.
+
 ## Usage
 
 ```bash

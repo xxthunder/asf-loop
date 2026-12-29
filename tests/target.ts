@@ -29,9 +29,8 @@ export const GREEN = "#!/bin/sh\nexit 0\n";
 /** The token for Claude that every run finds in its environment. */
 export const TOKEN_FROM_ENV = "token-from-env";
 
-/** Variables of the machine the command looks at; no test depends on what the author has set. */
-const MACHINE_VARIABLES = [
-  "ANTHROPIC_API_KEY",
+/** What the command passes on into the sandbox, so that it reaches the network from there. */
+export const NETWORK_VARIABLES = [
   "HTTPS_PROXY",
   "HTTP_PROXY",
   "NO_PROXY",
@@ -46,6 +45,13 @@ const MACHINE_VARIABLES = [
   "PIP_CERT",
   "GIT_SSL_CAINFO",
 ];
+
+/** Variables of the machine the command looks at; no test depends on what the author has set. */
+const MACHINE_VARIABLES = ["ANTHROPIC_API_KEY", ...NETWORK_VARIABLES];
+
+/** Why a test of the real sandbox is skipped; `false` where Bubblewrap can run. The CI has none. */
+export const WITHOUT_BUBBLEWRAP =
+  spawnSync("bwrap", ["--ro-bind", "/", "/", "true"]).status === 0 ? false : "Bubblewrap cannot run here";
 
 /** Where uv keeps what it has, asked before HOME moves, so that a run downloads nothing again. */
 const UV_FOLDERS = {
@@ -347,7 +353,7 @@ interface Refusal extends TargetOptions {
   /** Prepares the target further; returns what differs in the environment of the run. */
   readonly arrange?: (target: Target) => NodeJS.ProcessEnv | void;
   /** What no message may repeat. */
-  readonly unsaid?: string;
+  readonly unsaid?: string | readonly string[];
 }
 
 /** A run that does not start: exit 2, the reason, and nothing changed. */
@@ -364,7 +370,7 @@ export function refuses(name: string, refusal: Refusal, id: string, ...reasons: 
     // Assert
     assert.equal(exitCode, 2, output);
     for (const reason of reasons) assert.match(output, reason);
-    if (refusal.unsaid !== undefined) assert.ok(!output.includes(refusal.unsaid), output);
+    for (const text of [refusal.unsaid ?? []].flat()) assert.ok(!output.includes(text), output);
     assert.deepEqual(target.state(), before);
   });
 }
