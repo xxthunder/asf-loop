@@ -36,6 +36,61 @@ Decided by the author on 2026-12-29:
 
 - **The reviewer works in the sandbox and the worktree the agents already share**, in a session of its own. A checkout of its own would cost a large repository gigabytes and show the reviewer nothing more. The script notes the commit before the review and resets the worktree to it afterwards, so nothing the reviewer changes reaches the delivery or the implementer.
 
+Decided by the loop while it built the story, on 2026-12-29, for the author to confirm with the UAT:
+
+- **The repository names its rubric in the line `Rubric`** of its section `Closed loop`; without it, `docs/rubric.md` counts, then `CONTRIBUTING.md`. This is the order of the closed loop's contract.
+- **Every finding starts a review round, also a minor one.** The script does not interpret the findings: they are text for the implementer and the author.
+- **What the implementer cannot change is a doubt, not a finding**, such as a missing test. A round for it would change nothing.
+- **A fix round of the gate is not reviewed again.** The gate has the last word.
+
 ## Technical notes
 
 - The prompt starts from `task-reviewer-prompt.md` of `superpowers` 7.0.2 (MIT), without what it says to and about a leading agent.
+
+## Evidence
+
+### Item
+
+ASFL-001e: [A reviewer checks the work before the gate](asfl-001e.md)
+
+### What changes
+
+A third agent, the reviewer, reads the whole change after the implementer and before the gate. It judges first whether the change is what the item asks for, then how well it is built, by the item, the repository's rules, the repository's rubric and the general rubric of the forge. It also judges the doubts of the implementer.
+
+Its findings go back to the implementer, and it reads the result again, for at most two review rounds. They use up no fix round of the gate. What is left, findings and doubts, stands under Open in the pull request. The review log names the findings of each round and how each was resolved.
+
+The reviewer works in the worktree the agents share. The script resets it after each review, so nothing the reviewer changes is delivered. [ADR-0006](../adr/0006-the-reviewer-works-in-the-shared-worktree.md) says why it has no checkout of its own. The [README](../../README.md#usage) names the limits.
+
+A clone of this repository needs `git submodule update --init` after the update, because the general rubric comes in a new submodule. Without it, a run does not start.
+
+The rebase had no conflict.
+
+### Tests
+
+| Where | What ran | Result |
+| --- | --- | --- |
+| Locally, after the rebase | `scripts/gate`: typecheck and 242 tests, 66 of them new | green, none skipped |
+| Locally, in the real sandbox with Claude | eight runs of the command on throwaway repositories with a rubric of their own; the last three with the final code | see below |
+| Review by independent agents | one round for the single review, one for the whole change | 4 important and 13 minor findings. All were fixed, but for one minor finding that stands under Open. The last fixes had no second review by an independent agent |
+
+The runs with Claude showed:
+
+- In three of the six runs with a sound rubric, the reviewer found that the change broke two rules of the repository's rubric. The implementer fixed both in the first review round, and the reviewer confirmed it.
+- In the other three it found nothing, and the run went straight to the gate.
+- In two runs a rule of the rubric contradicted the item. The reviewer did not send the implementer into a round, but passed the contradiction on to the author as a doubt.
+- The gate was green after every review. No run needed the second review round, and in none did the implementer hold a finding to be wrong: only the tests cover both.
+
+Each delivery ended with `stopped: the pull request was refused`, as expected with a folder as the remote.
+
+### Your steps
+
+1. Run the command on a repository and read the review log and what stands under Open.
+2. Tick the acceptance criteria and close ASFL-001e.
+
+### Open
+
+- What a fix round changes, no reviewer reads. The review log names the round. No follow-up item.
+- When the reviewer destroys the git directory of a repository inside the worktree, such as a submodule, the reset does not repair it. No follow-up item.
+- No test covers a missing submodule for the general rubric; it was tried by hand. No follow-up item.
+- The reviewer reports many doubts, some of little weight. Whether that is too much shows in real items. No follow-up item.
+- `scripts/gate` of this repository has 66 tests more and takes longer: about four minutes, with other runs going on at the same time. No follow-up item.

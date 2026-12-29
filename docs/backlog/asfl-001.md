@@ -45,6 +45,7 @@ The script reads these lines from the target repository's `AGENTS.md`, or its `C
 | --- | --- | --- |
 | `Closed loop` | ``- **Gate**: `<command>` `` | an executable `scripts/gate`; without that, the run does not start |
 | `Closed loop` | ``- **Task gate**: `<command>` `` | the gate |
+| `Closed loop` | ``- **Rubric**: `<file>` `` | `docs/rubric.md`; without that, `CONTRIBUTING.md`; without either, only the general rubric counts |
 | `Integration` | ``- **Delivery**: `pull-request` `` or `` `fast-forward` `` | `pull-request` |
 
 The value is the first text in backticks after the colon; an explanation may follow it. A value the script does not know keeps the run from starting. No agent interprets the prose around these lines.
