@@ -38,10 +38,11 @@ The author's other instructions, such as those on conversations, machines and th
 
 ## Scope decisions
 
-Settled during the build on 2026-12-29, for the author to confirm in the UAT:
+Settled during the build on 2026-12-29, for the author to confirm in the UAT, except the one on DRY and SOLID, which the author decided:
 
 - The implementer also ends the run with a question when it cannot do the work well. This is a stop that [ASFL-001](asfl-001.md) did not list before.
 - The way a repository's code and tests are already written comes first too, not only its written rules. Most repositories do not write down such habits.
+- The rules for DRY and SOLID say more than the names: the author asked on 2026-12-29 whether the names are enough. Without the addition, the one can lead to merging code that only looks alike, the other to interfaces that nobody needs.
 - Doubts count only as one block directly before the answer. The script does not look for them elsewhere, because an agent can mention the tag on its way. A doubt in another place is only in the log.
 
 ## Technical notes
@@ -71,23 +72,23 @@ The rebase had no conflict.
 | Where | What ran | Result |
 | --- | --- | --- |
 | Locally, after the rebase | `scripts/gate`: typecheck and 134 tests, 8 of them new | green, none skipped |
-| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52535754699), the tests in the real sandbox included | green, 134 tests, none skipped |
-| Locally, in the real sandbox with Claude | three runs of the command on a throwaway repository, the last one with the final prompts | each time red after the tester, green after the implementer, then `stopped: the pull request was refused`, as expected with a folder as the remote |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52535754699), the tests in the real sandbox included, before the rules for DRY and SOLID were sharpened | green, 134 tests, none skipped |
+| Locally, in the real sandbox with Claude | four runs of the command on a throwaway repository, the last one with the final prompts | each time red after the tester, green after the implementer, then `stopped: the pull request was refused`, as expected with a folder as the remote |
 | Review by independent agents | one round for each of the two parts, one for the whole change, one for the fixes | 1 important and 19 minor findings, all settled |
 
-The throwaway repository has a gate that prints a warning, and an item that leaves some cases open. In each of the three runs the implementer reported the warning and the open cases as doubts, and they stood under Open. The tests of the runs follow the rules: one use case each, `Arrange`, `Act` and `Assert` marked, one Act.
+The throwaway repository has a gate that prints a warning, and an item that leaves some cases open. In each of the four runs the implementer reported the warning and the open cases as doubts, and they stood under Open. The tests of the runs follow the rules: one use case each, `Arrange`, `Act` and `Assert` marked, one Act.
 
 No test checks the wording of the prompts: only a run with Claude shows what it does.
 
 ### Your steps
 
 1. Read [the rules](../../prompts/rules.md): are they yours, and is one missing?
-2. Confirm the three points under [Scope decisions](#scope-decisions).
-3. Try a run on a repository of your choice, if the three runs above are not enough for you.
+2. Confirm the other three points under [Scope decisions](#scope-decisions).
+3. Try a run on a repository of your choice, if the four runs above are not enough for you.
 4. Tick the criteria and close the item.
 
 ### Open
 
 - A doubt outside its one block directly before the answer is only in the log of the agent. The prompt says so to the implementer. No follow-up item.
 - The tester cannot report doubts. The item asks for them from the implementer only. No follow-up item.
-- The runs were on a small JavaScript repository only. The first real item is [XAS-115](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-115.md), a criterion of [ASFL-001](asfl-001.md).
+- The runs were on a small JavaScript repository only, too small to show what the rules for DRY and SOLID do. The first real item is [XAS-115](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-115.md), a criterion of [ASFL-001](asfl-001.md).
