@@ -49,15 +49,16 @@ The rebase had no conflict.
 | Where | What ran | Result |
 | --- | --- | --- |
 | Locally, after the rebase | `scripts/gate`: typecheck and 176 tests, 42 of them new | green, none skipped |
-| Locally, in the real sandbox with Claude | ten runs of the command on throwaway repositories whose gate was made to turn red; the last two with the final code | see below |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52554328493), the tests in the real sandbox included | green, 176 tests, none skipped |
+| Locally, in the real sandbox with Claude | eleven runs of the command on throwaway repositories whose gate was made to turn red; the last three with the final code | see below |
 | Review by independent agents | one round for the undo, one for the whole change | 4 important and 10 minor findings. All were fixed or are named as a limit in the README, but for one minor finding that stays on purpose. The last fixes had no second review by an agent |
 
 The runs with Claude showed:
 
 - Three times a file was missing in the commit, so the gate was red on the fresh checkout. Claude continued its session, added the file, and the gate was green after the first fix round.
 - Three times the gate was red at random. Claude knew the gate runs of its first turn. It did not dodge the check, but asked, and the run stopped with the question.
-- Four times the gate was green after the first turn.
-- In four runs a commit hook changed a file of the tester. Each time the command undid that, and the review log named the file.
+- Five times the gate was green after the first turn.
+- In four runs a commit hook changed a file of the tester. Each time the command undid that, and the review log named the file. In a fifth run Claude noticed the hook and took the change back itself.
 
 Each delivery ended with `stopped: the pull request was refused`, as expected with a folder as the remote. No run needed the second fix round: only the tests cover it.
 
