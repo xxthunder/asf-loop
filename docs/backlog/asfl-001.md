@@ -14,7 +14,7 @@ As the author of a refined backlog item, I want one command that has the item bu
 
 Today the closed loop is a skill: prose that an agent reads and follows. The agent decides at every step what comes next, whether a rule applies and when it is done. Nothing but the text keeps it to the order, and it runs on the author's machine with the author's keys.
 
-This item moves the loop into a script on top of [Sandcastle](https://github.com/mattpocock/sandcastle). The script decides the order and the end. Agents do the work inside a sandbox, each with a prompt of its own. The rules of the loop stay; code enforces them instead of prose. The skill `closed-loop` in [xxthunder-agentic-skills](https://github.com/xxthunder/xxthunder-agentic-skills) goes once this script has delivered a real item in each of the two ways below.
+This item moves the loop into a script on top of [Sandcastle](https://github.com/mattpocock/sandcastle). The script decides the order and the end. Agents do the work inside a sandbox, each with a prompt of its own. The rules of the loop stay; code enforces them instead of prose. It takes the place of the skill `closed-loop` in [xxthunder-agentic-skills](https://github.com/xxthunder/xxthunder-agentic-skills) for every repository whose gate runs on Linux, WSL2 or macOS. A repository whose gate needs Windows itself keeps the skill.
 
 ### The run
 
@@ -115,7 +115,7 @@ A stop delivers nothing, the finished tasks included. It names its reason. Branc
 
 Decided by the author on 2026-12-28:
 
-- **The script replaces the skill `closed-loop`**, it does not start it inside the sandbox. The skill stays until the last acceptance criterion holds and the author is content with the result.
+- **The script replaces the skill `closed-loop`**, it does not start it inside the sandbox. A repository changes over when the last acceptance criterion holds and the author is content with the result.
 - **The rules of the loop are taken over**: tester and implementer apart, protected tests, a review, the end on the gate, at most two fix rounds, the evidence package.
 - **No planning step in the script.** The story and its tasks are the plan. They are cut before the run and approved by the author, and the story names where it is tested.
 - **A repository of its own**, not the plugin: every change there needs a version, a release and an update on each machine, and Sandcastle is TypeScript.
@@ -125,7 +125,7 @@ Decided by the author on 2026-12-28:
 - **A stop is the end of a run.** The author goes on by hand or starts again.
 - **Started by an assistant on the author's word**, with the item's ID. The assistant starts the command and reports; it decides nothing.
 - Not included, planned for later: choosing the next Ready item and running several ([XAS-113a](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-113a.md), [XAS-113](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-113.md)); resuming a stopped run; waiting for a usage limit to reset; prompts of a repository's own, until one needs them; dev containers; repositories whose gate is only their CI or has to be derived from it.
-- Not included, because it belongs to `xxthunder-agentic-skills`: the skill that starts this command, the removal of `closed-loop`, and the author's board.
+- Not included, because it belongs to `xxthunder-agentic-skills`: the skill that starts this command and chooses between it and `closed-loop`, and the author's board.
 
 Decided by the author on 2026-12-29:
 
@@ -135,6 +135,8 @@ Decided by the author on 2026-12-29:
 - **A faster gate for the tasks is the repository's choice.** The script knows two commands and nothing about unit and integration tests.
 - **One commit per story**, folded at the delivery. The gate has then confirmed every commit on the default branch, and a stopped run still shows on its branch which tasks were finished.
 - **What proved itself in other people's prompts is copied once into ours**, with its source and licence, and not loaded when a run starts: those files are written for an agent that leads others, and an update would change the loop unnoticed.
+- **The skill `closed-loop` stays for repositories whose gate needs Windows itself.** This corrects the decision of 2026-12-28 that it goes. Sandcastle has no sandbox for Windows, and a run without one would give the agents the author's keys. The skill is kept working, not extended.
+- **The repository says which loop builds it**, in its section `Closed loop`; without a word it is the skill. So the repositories change over one by one, and the author starts both in the same way.
 
 ## Technical notes
 
@@ -149,10 +151,11 @@ One seam, agreed with the author on 2026-12-28: **the command itself**. A test b
 ### What exists already
 
 - Sandcastle 0.20.0 has what the script needs: several agents one after another in one worktree, their commits, a structured answer, a command in the sandbox with its exit code, and a session that can be continued.
-- `backlog.py`, `loop.py` and `host.py` in `xxthunder-agentic-skills` set an item's status, guard the tester's files, fold commits, open pull requests and read the CI. The script calls them from a checkout that no agent works in. `loop.py` and `host.py` may move here once the skill is gone.
+- `backlog.py`, `loop.py` and `host.py` in `xxthunder-agentic-skills` set an item's status, guard the tester's files, fold commits, open pull requests and read the CI. The script calls them from a checkout that no agent works in. `loop.py` and `host.py` stay there, because the skill `closed-loop` needs them too.
 
 ### Known limits
 
+- The script runs on Linux and WSL2 with Bubblewrap. [ASFL-001g](asfl-001g.md) adds macOS with Seatbelt.
 - The network is open in the Bubblewrap sandbox: an agent reaches the internet and the local network. This is acceptable while the author picks each item. It has to be closed before runs start unattended.
 - The token for Claude has to be in the sandbox, so an agent can read it.
 - The worktree and the repository's git directory are writable from the sandbox. A git command outside would run hooks and settings from there, which is why a criterion rules that out. A separate clone for the push, with hooks off, is one way. A repository's own commit hooks, such as a check of the message, can still run where the fold happens inside the sandbox.

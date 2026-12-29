@@ -15,6 +15,8 @@ As the author, I want proof that an agent in the real sandbox cannot reach my ke
 
 The other tests switch the sandbox off, so they cannot show what it hides. This ticket adds a check that runs in the real Bubblewrap sandbox, set up exactly as the command sets it up for an agent and for the gate. It can be repeated, for example after an update of Sandcastle.
 
+On macOS the command uses Seatbelt, which comes with the system, instead of Bubblewrap; today it does not start there. The check runs on both.
+
 It also describes how to set up a machine for the first real run, the token for Claude included.
 
 ## Acceptance criteria
@@ -23,10 +25,15 @@ It also describes how to set up a machine for the first real run, the token for 
 - [ ] A push from inside the sandbox to a remote that needs the author's credentials fails
 - [ ] The environment inside holds the token for Claude and no other credential of the author
 - [ ] The check uses the command's own sandbox setup, not a copy of it, and is one command
-- [ ] Where Bubblewrap cannot run, the check fails with that reason instead of passing, and the command does not start a run
+- [ ] On macOS the command and the check use Seatbelt, and the criteria above hold there too, or the README names what Seatbelt does not hide
+- [ ] Where neither Bubblewrap nor Seatbelt can run, native Windows included, the check fails with that reason instead of passing, and the command does not start a run
 - [ ] The gate of a repository that uses `uv` runs in the sandbox
+- [ ] It is known whether a gate that starts Docker containers runs in the sandbox, and what that would open; where it does not run, the README says so
 - [ ] The README says how to set up a machine, where the token goes and how to run the check
 
 ## Technical notes
 
 - Bubblewrap gives the sandbox a fresh, empty home and lets it read the directories on `PATH`. A gate therefore downloads what it otherwise finds in a cache in the author's home; Sandcastle can mount such a cache read-only where that is too slow.
+- Sandcastle says not to rely on Seatbelt to keep an agent away from the macOS Keychain. Seatbelt needs macOS 14 or later.
+- Access to the Docker socket gives an agent control over the host, so opening it for a gate is a decision of the author.
+- The criterion for macOS needs a run on a Mac.
