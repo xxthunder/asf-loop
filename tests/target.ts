@@ -49,7 +49,7 @@ export const NETWORK_VARIABLES = [
 /** Variables of the machine the command looks at; no test depends on what the author has set. */
 const MACHINE_VARIABLES = ["ANTHROPIC_API_KEY", ...NETWORK_VARIABLES];
 
-/** Why a test of the real sandbox is skipped; `false` where Bubblewrap can run. The CI has none. */
+/** Why a test of the real sandbox is skipped; `false` where Bubblewrap can run. */
 export const WITHOUT_BUBBLEWRAP =
   spawnSync("bwrap", ["--ro-bind", "/", "/", "true"]).status === 0 ? false : "Bubblewrap cannot run here";
 
