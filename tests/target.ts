@@ -49,9 +49,14 @@ export const NETWORK_VARIABLES = [
 /** Variables of the machine the command looks at; no test depends on what the author has set. */
 const MACHINE_VARIABLES = ["ANTHROPIC_API_KEY", ...NETWORK_VARIABLES];
 
-/** Why a test of the real sandbox is skipped; `false` where Bubblewrap can run. */
+/**
+ * Why a test of the real sandbox is skipped; `false` where Bubblewrap can run. A CI, which sets `CI`,
+ * skips none: without Bubblewrap the tests fail there, so that a green CI means they ran.
+ */
 export const WITHOUT_BUBBLEWRAP =
-  spawnSync("bwrap", ["--ro-bind", "/", "/", "true"]).status === 0 ? false : "Bubblewrap cannot run here";
+  process.env["CI"] || spawnSync("bwrap", ["--ro-bind", "/", "/", "true"]).status === 0
+    ? false
+    : "Bubblewrap cannot run here";
 
 /** Where uv keeps what it has, asked before HOME moves, so that a run downloads nothing again. */
 const UV_FOLDERS = {
