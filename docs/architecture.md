@@ -54,6 +54,7 @@ flowchart TB
     check["Sandbox check"]
 
     plugin["Scripts of xxthunder-dev-skills<br/>(submodule)"]
+    rubric["General rubric of zettelkasten-template<br/>(submodule)"]
     sandcastle["Sandcastle<br/>(library)"]
 
     start -->|hands the run to| build
@@ -75,6 +76,7 @@ flowchart TB
     sandbox --> sandcastle
     start --> plugin
     delivery --> plugin
+    start --> rubric
 ```
 
 An arrow without words means "uses". [`main.ts`](../src/main.ts) is the command itself: it sets up the
@@ -83,11 +85,11 @@ delivery clone, and turns the outcome into messages and the exit code.
 
 | Component | Files in `src/` | Responsible for |
 | --- | --- | --- |
-| Start | `start.ts` | What has to hold in the target repository before a run starts: finds the default branch, reads item, gate and delivery, sets the item to In Progress, creates branch and worktree |
-| Build | `build.ts` | The order from the gate on the base to the gate on the finished commit, the verdict on each gate, and the fix rounds |
-| Agent | `agent.ts`, `prompts/` | Starts Claude Code with the prompt of its role and the author's rules for building, or continues its session with the prompt of a fix round, reads the answer, commits what the agent left uncommitted, restores files in the worktree, keeps its log |
+| Start | `start.ts` | What has to hold in the target repository before a run starts: finds the default branch, reads item, gate, rubrics and delivery, sets the item to In Progress, creates branch and worktree |
+| Build | `build.ts` | The order from the gate on the base to the gate on the finished commit, the review, the verdict on each gate, and the fix rounds |
+| Agent | `agent.ts`, `prompts.ts`, `prompts/` | Starts Claude Code with the prompt of its role, or continues its session with the prompt of a fix round, reads the answer, commits what the tester or the implementer left uncommitted, restores files in the worktree and resets it after the review, keeps the log of each turn |
 | Protection | `protection.ts` | Which of the implementer's changes have to be undone, and which files are CI files |
-| Review log | `review-log.ts` | Writes down what came of each turn of the implementer |
+| Review log | `review-log.ts` | Writes down what came of each turn of the implementer, of the review and of the gate after it |
 | Gate | `gate.ts` | Runs the gate of the target repository on a fresh checkout of exactly one commit |
 | Sandbox | `sandbox.ts`, `network.ts` | Sets up the sandbox and says which proxy and certificate settings go in |
 | Delivery clone | `clone.ts` | The script's own copy of the repository, which no sandbox sees: takes over the agents' commits, folds them into one, hands out checkouts for the gate |
@@ -95,13 +97,14 @@ delivery clone, and turns the outcome into messages and the exit code.
 | Sandbox check | `check-sandbox.ts`, `sandbox-probe.ts` | Shows on the author's machine that the sandbox hides the keys |
 
 The other files are helpers: `backlog.ts` reads and changes items through the plugin's `backlog.py`,
-`rules.ts` reads the lines in the rule file, `token.ts` finds the token for Claude and masks it in what
-the run shows or keeps, `exec.ts` runs programs, `files.ts` helps with files and folders,
+`rules.ts` reads the lines in the rule file and finds the rubric of the repository, `rubric.ts` reads the
+general one, `token.ts` finds the token for Claude and masks it in what the run shows or keeps,
+`exec.ts` runs programs, `files.ts` helps with files and folders,
 `text.ts` makes what an agent wrote safe to stand in a text of the script.
 
-[Sandcastle](https://github.com/mattpocock/sandcastle) starts the agents and provides the sandbox. The
+[Sandcastle](https://github.com/mattpocock/sandcastle) starts the agents and provides the sandbox. One
 submodule brings two scripts of the plugin: `backlog.py` for the items, and `host.py`, which opens the
-pull request at the forge.
+pull request at the forge. The other one brings the general rubric.
 
 ## Key flows
 
@@ -125,18 +128,25 @@ flowchart TD
     undo -->|fails| stopped
     undo --> fold["Fold tests and code into one commit"]
     fold -->|nothing to deliver| stopped
-    fold --> lastGate{"Gate on that commit"}
+    fold --> review["Reviewer reads the change"]
+    review -->|fails| stopped
+    review --> reset["Reset the worktree"]
+    reset -->|fails| stopped
+    reset --> lastGate{"Gate on that commit"}
     lastGate -->|red| rounds{"Two fix rounds done?"}
-    rounds -->|no: fix round| implementer
     rounds -->|yes| stopped
+    rounds -->|no| fix["Fix round: implementer,<br/>undo and fold as above"]
+    fix -->|stops as above| stopped
+    fix --> lastGate
     lastGate -->|green| deliver["Push the branch,<br/>open the pull request"]
     deliver -->|refused| stopped
     deliver --> delivered(["Delivered: exit 0"])
 ```
 
 - **Can the run start?** The sandbox works, there is a token for Claude, the item is a story that is
-  Open or In Progress, the repository names its gate and a known delivery, and no branch or worktree of
-  an earlier run is in the way.
+  Open or In Progress, the repository names its gate and a known delivery, a rubric it
+  names is a file in it, the submodules of asf-loop are there, and no branch or worktree of an earlier run is
+  in the way.
 - **Setting the item to In Progress** is a commit on the default branch. It is pushed as the last step of
   the start, so that whatever fails before leaves the remote as it was. An item that is already In
   Progress needs no commit.
@@ -147,31 +157,46 @@ flowchart TD
 - **Every agent gets the author's rules for building** (`prompts/rules.md`) as a part of its prompt, because
   the sandbox does not show it the author's own instructions. The rules of the target repository, and the
   way its code and tests are already written, come first where they differ.
-- **The implementer's changes to protected files are undone** before the gate runs. Protected are every
-  file the tester changed, every file the gate command names by its path from the root of the repository,
-  and the CI files. The [README](../README.md#usage) names what this leaves open.
+- **The implementer's changes to protected files are undone** before the reviewer reads and before the
+  gate runs. Protected are every file the tester changed, every file the gate command names by its path from
+  the root of the repository, and the CI files. The [README](../README.md#usage) names what this leaves open.
   Each is again as the tester's commit has it, so one the implementer added is gone. When one side of a
   rename is protected, both sides are undone. So is what stands in the way of a restored file, such as a
   file in the place of its folder. Everything else the implementer did stays.
 - **What to undo is decided in the delivery clone**, from the commits alone. The files are restored in the
   sandbox, because an agent can write to the worktree. Then the script fetches again and compares again:
   when a protected file still differs, the run stops.
+- **The reviewer reads the whole change** before the gate decides, in a session of its own. Its prompt holds
+  the general rubric, names the item and the rubric of the repository, and gives the command that shows the
+  diff from the base to the implementer's commit. The rubric of the repository is the file its `Rubric` line
+  names, else `docs/rubric.md`, else `CONTRIBUTING.md`, else none.
+- **What the implementer says is a claim for the reviewer**: its commit message and its doubts stand in the prompt
+  as quotes. The reviewer settles a doubt, makes it a finding or passes it on.
+- **The review does not stop the run.** Findings and the doubts the reviewer leaves stand under Open in the
+  evidence package. The script does not interpret them.
+- **Nothing the reviewer changes is delivered.** The script puts the worktree back on the run's branch at the commit the
+  reviewer read, also when the reviewer fails: its commits are off the branch, and changed and new files are
+  gone, a rebase it left open is over, and a submodule is back at its recorded commit. This happens in the sandbox; the script then checks in the delivery clone where the branch is, and stops
+  when it is not at that commit. Files that git ignores stay as the reviewer left them, because installed
+  dependencies are among them. So do branches and tags it created, in the author's repository.
+  [ADR-0006](adr/0006-the-reviewer-works-in-the-shared-worktree.md) says why it has no checkout of its own.
 - **A red gate goes back to the implementer**, for at most two fix rounds. The script continues its session of
   Claude Code, so it still knows what it did, and gives it the exit code, the end of the gate's output
   (standard output and standard error in the order they were printed) and the changes that were undone, at
   most 100 of them by name. The review log names all. The output comes from code an agent wrote, so it
   stands in the prompt as a quote, and nothing in it is run. A fix round goes the same way as the first
-  turn: undo, fold, gate. The commit message and the doubts of the last answer count.
-- **The review log** gets an entry for each turn of the implementer, also when it asks, fails or the run
-  stops for another reason: the red gate a fix round is for, what was undone, what could not be undone,
-  and the gate's verdict or why there is none.
+  turn: undo, fold, gate. No reviewer reads it. The commit message of the last answer counts. So do its
+  doubts, which stand under Open next to those the reviewer leaves.
+- **The review log** gets an entry for each turn of the implementer, for the review and for the gate after it,
+  also when the run stops there: the red gate a fix round is for, what was undone and what could not be
+  undone, what the reviewer found, the gate's verdict, and why the run stopped.
 - **A gate has no time limit.** One that hangs keeps the run waiting.
 - **An agent ends** with an answer: it is done, or it asks a question. A question ends the run, because
-  nobody is there to answer. So do an agent that fails, one that hangs, and one that ends without an
-  answer.
-- **The implementer can report doubts** directly before its answer. They do not stop the run: they stand
-  under Open in the evidence package, for the author to judge.
-- **A change to `.sandcastle/.env`** also stops the run, after either agent.
+  nobody is there to answer. The reviewer cannot ask: its answer is its findings, or that it has none. An
+  agent also ends the run when it fails, hangs or gives no answer of these.
+- **The implementer can report doubts** directly before its answer. They do not stop the run: they go
+  to the reviewer.
+- **A change to `.sandcastle/.env`** also stops the run, after the tester or the implementer.
 
 The [README](../README.md#usage) says what a run leaves behind and what the exit codes mean.
 
@@ -187,7 +212,7 @@ flowchart LR
         origin["origin and forge"]
     end
     subgraph agents["Sandbox of the agents"]
-        claude["Tester, then implementer<br/>with their sessions"]
+        claude["Tester, implementer, reviewer<br/>with their sessions"]
         worktree["Worktree of the run"]
     end
     subgraph gates["Sandbox of the gate, a new one each time"]
@@ -213,7 +238,7 @@ flowchart LR
 | The author's keys | no, see below | no, see below |
 | Proxy and certificate settings | yes | yes |
 | Can write to | the worktree, and commits and branches in the author's repository | its own checkout |
-| Home and `/tmp` | empty at first, shared by both agents, gone afterwards; the home keeps their sessions of Claude Code for the fix rounds | empty at first, gone afterwards |
+| Home and `/tmp` | empty at first, shared by all agents, gone afterwards; the home keeps their sessions of Claude Code for the fix rounds | empty at first, gone afterwards |
 | Network | open | open |
 
 - **The target repository can let more in.** When its default branch has a `.sandcastle/.env`, Sandcastle
@@ -228,7 +253,8 @@ flowchart LR
 - **The delivery clone holds the address of `origin`**, and so does each checkout for the gate. An address
   with a password would therefore show it inside, so a run with one does not start.
 - **No session of Claude Code is copied out of the sandbox**, because it can hold the token.
-- **What an agent says is text.** The script quotes it in the pull request and never runs it.
+- **What an agent says is text.** The script quotes it in the pull request, in the review log and in the
+  prompt of the next agent, and never runs it.
 - **A path is text of an agent too.** The script passes it to git literally, and shows it with control
   characters and line breaks spelled out.
 - **The token is masked** in the logs of the agents, in the review log, in the messages of the run and in the

@@ -11,6 +11,11 @@ export function remove(path: string): void {
   }
 }
 
+/** Throws when a path in a submodule of this repository is missing. */
+export function requireSubmodule(path: string): void {
+  if (!existsSync(path)) throw new Error("asf-loop is not set up: run `git submodule update --init` in its checkout");
+}
+
 /** Removes a folder that other runs or items may still use. */
 export function removeIfEmpty(folder: string): void {
   if (existsSync(folder) && readdirSync(folder).length === 0) remove(folder);

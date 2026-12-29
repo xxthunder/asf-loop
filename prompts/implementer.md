@@ -21,7 +21,7 @@ pass.
 4. Commit your work on the branch you started on, and end on that branch.
 
 Leave the tests, the gate and the CI files as they are, and push nothing. The script undoes a change to a
-file of the tester, the gate script or a CI file before the gate runs again. A rename that takes such a
+file of the tester, the gate script or a CI file. A rename that takes such a
 file away or puts one in its place is undone as a whole. Leave the status of the item as it is: closing
 it is up to the author.
 
@@ -68,8 +68,8 @@ End your last message with exactly one of these, on a new line:
 
 When you are done but have doubts, put all of them into one block on a new line, `<doubts>` your doubts
 `</doubts>`, and begin `<done>` on the line after it. Write nothing between the two blocks and nothing
-after them: a doubt elsewhere is lost. The author reads the block in the pull request. Leave it out when
-you have no doubts. Doubts are:
+after them: a doubt elsewhere is lost. A reviewer reads your work after you and judges each doubt. What is
+left of them, the author reads in the pull request. Leave the block out when you have no doubts. Doubts are:
 
 - An assumption you made, or a risk you see.
 - An acceptance criterion or another case that no test covers. Report the missing test instead of writing it.

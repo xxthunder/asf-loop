@@ -1,8 +1,10 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 
 const RULE_FILES = ["AGENTS.md", "CLAUDE.md"];
 const GATE_SCRIPT = "scripts/gate";
+/** The files that can hold the rubric where no line names one, the one that counts first. */
+const RUBRICS = ["docs/rubric.md", "CONTRIBUTING.md"];
 const PULL_REQUEST = "pull-request";
 const FAST_FORWARD = "fast-forward";
 
@@ -15,6 +17,17 @@ export function readGate(checkout: string): string {
     "the repository names no gate: it needs a line \"- **Gate**: `<command>`\" in the section " +
       `"Closed loop" of its AGENTS.md, or an executable ${GATE_SCRIPT}`,
   );
+}
+
+/**
+ * The path of the repository's own rubric: the file the repository names, else the first of the usual ones
+ * that is there; undefined without any.
+ */
+export function readRubric(checkout: string): string | undefined {
+  const named = declared(checkout, "Closed loop", "Rubric");
+  if (named === undefined) return RUBRICS.find((path) => isFileIn(checkout, path));
+  if (isFileIn(checkout, named)) return named;
+  throw new Error(`the repository names ${JSON.stringify(named)} as its rubric, which is no file in it`);
 }
 
 /** The way a change lands: the one the repository names, else a pull request. */
@@ -54,6 +67,12 @@ function sectionLines(text: string, section: string): string[] {
     }
   }
   return lines;
+}
+
+/** Whether a path from the root of the checkout is a file or a link to one. One that starts with `..` is not. */
+function isFileIn(checkout: string, path: string): boolean {
+  if (posix.normalize(path).startsWith("../")) return false;
+  return statSync(join(checkout, path), { throwIfNoEntry: false })?.isFile() ?? false;
 }
 
 function isExecutable(path: string): boolean {

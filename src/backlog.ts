@@ -1,6 +1,7 @@
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { exec } from "./exec.ts";
+import { requireSubmodule } from "./files.ts";
 
 /** The scripts of the plugin, from a copy no agent works in. */
 export const SCRIPTS = join(
@@ -42,7 +43,7 @@ export function startItem(checkout: string, id: string): void {
 }
 
 function backlog(checkout: string, ...args: string[]): string {
-  if (!existsSync(SCRIPTS)) throw new Error("asf-loop is not set up: run `git submodule update --init` in its checkout");
+  requireSubmodule(SCRIPTS);
   // From its own directory, so that no uv settings of the target repository apply.
   return exec("uv", ["run", join(SCRIPTS, "backlog.py"), "--dir", join(checkout, BACKLOG), ...args], SCRIPTS);
 }

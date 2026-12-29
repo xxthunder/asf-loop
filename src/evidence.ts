@@ -34,7 +34,7 @@ ${quote(text.join("\n").trim() || subject)}
 
 ## Open
 
-${openDoubts(built.doubts)}${openChecks(git(clone.dir, "ls-tree", "--name-only", built.commit, "--", ...CI_FILES))}
+${open(built, git(clone.dir, "ls-tree", "--name-only", built.commit, "--", ...CI_FILES))}
 `;
 }
 
@@ -44,8 +44,14 @@ function itemLink({ item, originUrl, defaultBranch }: Run): string {
   return `[${item.file}](https://github.com/${repository}/blob/${defaultBranch}/${item.file})`;
 }
 
-function openDoubts(doubts: string): string {
-  return doubts === "" ? "" : `The implementer reports these doubts:\n\n${quote(doubts)}\n\n`;
+function open({ findings, doubts, unreadDoubts }: Built, ciFiles: string): string {
+  const said = [
+    ["The findings of the reviewer that are left:", findings],
+    ["The doubts the reviewer leaves:", doubts],
+    ["The doubts of the implementer from its last fix round, which no reviewer has read:", unreadDoubts],
+  ] as const;
+  const quotes = said.flatMap(([title, text]) => (text === "" ? [] : [title, quote(text)]));
+  return [...quotes, openChecks(ciFiles)].join("\n\n");
 }
 
 function openChecks(ciFiles: string): string {

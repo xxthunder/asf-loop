@@ -16,7 +16,7 @@ import {
   type TargetOptions,
 } from "./target.ts";
 
-test("a run goes through tester, red gate, implementer and green gate, and ends with the pull request", (t) => {
+test("a run goes through tester, red gate, implementer, reviewer and green gate to the pull request", (t) => {
   // Arrange
   const target = new Target(t);
 
@@ -26,9 +26,9 @@ test("a run goes through tester, red gate, implementer and green gate, and ends 
   // Assert
   assert.equal(exitCode, 0, output);
   assert.equal(stdout, `${PULL_REQUEST_URL}\n`);
-  assert.deepEqual(target.events(), ["gate green", "tester", "gate red", "implementer", "gate green"]);
+  assert.deepEqual(target.events(), ["gate green", "tester", "gate red", "implementer", "reviewer", "gate green"]);
   assert.equal(target.pullRequests().length, 1);
-  assertLogs(target, output, ["tester", "implementer"]);
+  assertLogs(target, output, ["tester", "implementer", "reviewer"]);
 });
 
 test("after the delivery the item is still In Progress, and branch and worktree stay", (t) => {
@@ -96,7 +96,7 @@ test("each agent gets the rules for building, whole and as they are written", (t
   // Assert
   assert.equal(exitCode, 0, output);
   assert.notEqual(rules, "");
-  for (const role of ["tester", "implementer"] as const) {
+  for (const role of ["tester", "implementer", "reviewer"] as const) {
     assert.ok(target.prompt(role).includes(rules), `the prompt of the ${role} does not hold the rules`);
     assert.ok(!target.prompt(role).includes("{{"), `the prompt of the ${role} holds a placeholder`);
   }
@@ -156,8 +156,8 @@ stops("when the gate is not red after the tester", {
   reason: /^stopped: the gate is not red after the tester$/m,
   ran: ["tester"],
 });
-/** The agents of a run whose gate stays red: the implementer has its first turn and two fix rounds. */
-const WITH_FIX_ROUNDS: readonly Role[] = ["tester", "implementer", "implementer", "implementer"];
+/** The agents of a run whose gate stays red: after the review the implementer has two fix rounds. */
+const WITH_FIX_ROUNDS: readonly Role[] = ["tester", "implementer", "reviewer", "implementer", "implementer"];
 
 stops("when the gate is still red after two fix rounds, although the implementer says it is done", {
   agents: { implementer: { work: "echo hello > wrong.txt; git add .; git commit -q -m wrong" } },
@@ -189,13 +189,14 @@ stops("when the implementer commits an environment file of Sandcastle", {
   ran: ["tester", "implementer"],
 });
 
-/** The ways an agent does not get to its answer or gives another one, for both agents alike. */
-const FAILURES: readonly { readonly name: string; readonly agent: Partial<Agent>; readonly reason: string }[] = [
-  {
-    name: "asks a question of scope",
-    agent: { says: "Not <done>yet</done>. <question>Is a farewell part of it?</question>" },
-    reason: "asks: Is a farewell part of it\\?$",
-  },
+interface Failure {
+  readonly name: string;
+  readonly agent: Partial<Agent>;
+  readonly reason: string;
+}
+
+/** The ways an agent does not get to its answer, for all agents alike. */
+const FAILURES: readonly Failure[] = [
   { name: "fails, whatever it answered", agent: { exitCode: 1 }, reason: "failed: \\S" },
   {
     name: "hits a usage limit",
@@ -204,12 +205,29 @@ const FAILURES: readonly { readonly name: string; readonly agent: Partial<Agent>
   },
   { name: "gives no answer", agent: { says: "I had a look around." }, reason: "failed: \\S" },
 ];
-for (const role of ["tester", "implementer"] as const) {
-  for (const { name, agent, reason } of FAILURES) {
+/** The answers with which the tester and the implementer end a run. */
+const OTHER_ANSWERS: readonly Failure[] = [
+  {
+    name: "asks a question of scope",
+    agent: { says: "Not <done>yet</done>. <question>Is a farewell part of it?</question>" },
+    reason: "asks: Is a farewell part of it\\?$",
+  },
+  {
+    name: "answers with findings, which only the reviewer has",
+    agent: { says: "<findings>\nThe greeting is too short.\n</findings>" },
+    reason: "failed: \\S",
+  },
+];
+for (const [role, failures, ran] of [
+  ["tester", [...FAILURES, ...OTHER_ANSWERS], ["tester"]],
+  ["implementer", [...FAILURES, ...OTHER_ANSWERS], ["tester", "implementer"]],
+  ["reviewer", FAILURES, ["tester", "implementer", "reviewer"]],
+] as const) {
+  for (const { name, agent, reason } of failures) {
     stops(`when the ${role} ${name}`, {
       agents: { [role]: agent },
       reason: new RegExp(`^stopped: the ${role} ${reason}`, "m"),
-      ran: role === "tester" ? ["tester"] : ["tester", "implementer"],
+      ran,
     });
   }
 }

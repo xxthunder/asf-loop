@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { BACKLOG, type Item, readItem, startItem } from "./backlog.ts";
 import { git } from "./exec.ts";
 import { remove, removeIfEmpty } from "./files.ts";
-import { readDelivery, readGate } from "./rules.ts";
+import { readGeneralRubric } from "./rubric.ts";
+import { readDelivery, readGate, readRubric } from "./rules.ts";
 
 /** What the steps after the start work with. */
 export interface Run {
@@ -18,6 +19,10 @@ export interface Run {
   readonly base: string;
   readonly worktree: string;
   readonly gate: string;
+  /** The path of the repository's own rubric, where it has one. */
+  readonly rubricFile: string | undefined;
+  /** The text of the rubric for every repository. */
+  readonly generalRubric: string;
   readonly delivery: ReturnType<typeof readDelivery>;
 }
 
@@ -34,6 +39,8 @@ export function start(itemId: string, repoPath: string): Run {
   return inCheckout(repo, tip, (checkout) => {
     const item = readItem(checkout, itemId);
     const gate = readGate(checkout);
+    const rubricFile = readRubric(checkout);
+    const generalRubric = readGeneralRubric();
     const delivery = readDelivery(checkout);
     const branch = `feature/${item.id}-${slug(item.title)}`;
     const worktree = join(`${repo}.worktrees`, item.id.toLowerCase());
@@ -47,7 +54,19 @@ export function start(itemId: string, repoPath: string): Run {
       removeWork(repo, branch, worktree);
       throw error;
     }
-    return { repo, originUrl, defaultBranch, item, branch, base, worktree, gate, delivery };
+    return {
+      repo,
+      originUrl,
+      defaultBranch,
+      item,
+      branch,
+      base,
+      worktree,
+      gate,
+      rubricFile,
+      generalRubric,
+      delivery,
+    };
   });
 }
 

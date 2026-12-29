@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Sandbox, SandboxProvider } from "@ai-hero/sandcastle";
-import { type Fix, restore, runAgent } from "./agent.ts";
+import { reset, restore, runAgent, type Turn } from "./agent.ts";
 import type { DeliveryClone } from "./clone.ts";
 import { reason } from "./exec.ts";
 import { type GateResult, runGate } from "./gate.ts";
+import { fixPrompt, implementerPrompt, reviewerPrompt, testerPrompt } from "./prompts.ts";
 import { protectedChanges } from "./protection.ts";
 import { type Entry, REVIEW_LOG, ReviewLog } from "./review-log.ts";
 import { openSandbox } from "./sandbox.ts";
@@ -15,13 +16,21 @@ import { masked } from "./token.ts";
 /** How often a red gate goes back to the implementer. The message of the stop says it in words. */
 const FIX_ROUNDS = 2;
 
-/** Work the gate was green on. */
-export interface Built {
+/** What a review leaves. */
+interface Review {
+  /** What the reviewer found; empty when it found nothing. */
+  readonly findings: string;
+  /** The doubts it leaves for the author; empty when there are none. */
+  readonly doubts: string;
+}
+
+/** Work the gate was green on, with what the last review left. */
+export interface Built extends Review {
   /** Tests and code as one commit on top of the base. */
   readonly commit: string;
   readonly message: string;
-  /** What the implementer is not sure about; empty when there is nothing. */
-  readonly doubts: string;
+  /** The doubts of the implementer from its last fix round, which no reviewer has read; empty when there are none. */
+  readonly unreadDoubts: string;
   /** The gate after the tester. */
   readonly red: GateResult;
   /** The gate on the commit. */
@@ -50,47 +59,83 @@ export async function build(
   // One sandbox for all turns of the agents, opened before the first one starts: Sandcastle reads
   // settings from the worktree when it opens one, and a fix round needs the session of the turn before.
   await using sandbox = await openSandbox(run.worktree, provider);
-  await runAgent({ role: "tester", session: randomUUID() }, run, sandbox, logs, tokens);
+  const work = (turn: Turn) => runAgent(turn, run, sandbox, logs, tokens);
+  await work({ role: "tester", session: randomUUID(), prompt: testerPrompt(run) });
   const tests = clone.fetchWork();
   const red = await gate(tests);
   if (red.exitCode === 0) throw new Error("the gate is not red after the tester");
 
   const log = new ReviewLog(join(logs, REVIEW_LOG), run.item.id, tokens);
-  const session = randomUUID();
-  const implement = async (fix?: Fix) => {
-    const title = fix === undefined ? "First turn of the implementer" : `Fix round ${fix.round}`;
-    const entry: Entry = { title, red: fix?.red, undone: [], left: [], verdict: "" };
-    try {
-      const turn = { role: "implementer", session, fix } as const;
-      const { answer: message, doubts } = await runAgent(turn, run, sandbox, logs, tokens);
-      const { work, undone, left, why } = await undo(run, clone, sandbox, tests);
-      Object.assign(entry, { undone, left });
-      if (left.length > 0) {
-        throw new Error(`the implementer's changes to ${shortPathLine(left)} could not be undone${why}`);
-      }
-      const commit = clone.fold(work, message);
-      const verdict = await gate(commit);
-      entry.verdict = verdict;
-      return { commit, message, doubts, undone, verdict };
-    } catch (error) {
-      entry.verdict = reason(error);
-      throw error;
-    } finally {
-      log.append(entry);
+  const implementer = { role: "implementer", session: randomUUID() } as const;
+  const implement = async (entry: Entry, turn: Turn): Promise<Work> => {
+    const { answer: message, doubts } = await work(turn);
+    const { tip, undone, left, why } = await undo(run, clone, sandbox, tests);
+    entry.changes = { undone, left };
+    if (left.length > 0) {
+      throw new Error(`the implementer's changes to ${shortPathLine(left)} could not be undone${why}`);
     }
+    return { tip, commit: clone.fold(tip, message), message, doubts, undone };
   };
-  let last = await implement();
-  for (let round = 1; round <= FIX_ROUNDS && last.verdict.exitCode !== 0; round++) {
-    last = await implement({ round, red: last.verdict, undone: last.undone });
+  const review = async (entry: Entry, turn: Turn, tip: string): Promise<Review> => {
+    const { answer: findings, doubts } = await work(turn).catch(async (error: unknown) => {
+      // Why the reviewer failed is the reason of the stop, also when this fails too.
+      await putBack(run, clone, sandbox, tip).catch((second: unknown) => {
+        console.error(`warning: ${masked(reason(second), tokens)}`);
+      });
+      throw error;
+    });
+    entry.findings = findings;
+    await putBack(run, clone, sandbox, tip);
+    return { findings, doubts };
+  };
+
+  let last = await log.record("First turn of the implementer", (entry) =>
+    implement(entry, { ...implementer, prompt: implementerPrompt(run) }),
+  );
+  const reviewed = last;
+  const left = await log.record("Review", (entry) => {
+    const turn = { role: "reviewer", session: randomUUID(), prompt: reviewerPrompt(run, reviewed) } as const;
+    return review(entry, turn, reviewed.tip);
+  });
+  let verdict = await log.record("Verdict after the review", async (entry) => (entry.verdict = await gate(last.commit)));
+  for (let round = 1; round <= FIX_ROUNDS && verdict.exitCode !== 0; round++) {
+    verdict = await log.record(`Fix round ${round}`, async (entry) => {
+      entry.red = verdict;
+      const prompt = fixPrompt(run, verdict, last.undone);
+      last = await implement(entry, { ...implementer, prompt, further: `fix-${round}` });
+      return (entry.verdict = await gate(last.commit));
+    });
   }
-  requireGreen(last.verdict, "after two fix rounds");
-  const { commit, message, doubts, verdict: green } = last;
-  return { commit, message, doubts, red, green };
+  requireGreen(verdict, "after two fix rounds");
+  const { commit, message, doubts } = last;
+  return { commit, message, ...left, unreadDoubts: last === reviewed ? "" : doubts, red, green: verdict };
+}
+
+/** What a turn of the implementer came to. */
+interface Work {
+  /** Its last commit in the worktree, without the changes that were undone. */
+  readonly tip: string;
+  /** Tests and code as one commit on top of the base. */
+  readonly commit: string;
+  readonly message: string;
+  readonly doubts: string;
+  /** The paths whose change was undone. */
+  readonly undone: readonly string[];
+}
+
+/** Takes back whatever the reviewer changed. Throws when the worktree cannot be brought back to the commit. */
+async function putBack(run: Run, clone: DeliveryClone, sandbox: Sandbox, tip: string): Promise<void> {
+  const what = "the changes of the reviewer could not be undone";
+  await reset(run, sandbox, tip).catch((error: unknown) => {
+    throw new Error(`${what}: ${reason(error)}`);
+  });
+  const now = clone.fetchWork();
+  if (now !== tip) throw new Error(`${what}: the branch ${run.branch} is at ${now} instead of ${tip}`);
 }
 
 interface Undo {
   /** The implementer's commit without the changes that were undone. */
-  readonly work: string;
+  readonly tip: string;
   readonly undone: readonly string[];
   /** The paths whose change is still there. */
   readonly left: readonly string[];
@@ -108,9 +153,9 @@ async function undo(run: Run, clone: DeliveryClone, sandbox: Sandbox, tests: str
       why = `: ${reason(error)}`;
     });
   }
-  const work = clone.fetchWork();
-  const left = protectedChanges(run, clone, tests, work);
-  return { work, undone: changed.filter((path) => !left.includes(path)), left, why };
+  const tip = clone.fetchWork();
+  const left = protectedChanges(run, clone, tests, tip);
+  return { tip, undone: changed.filter((path) => !left.includes(path)), left, why };
 }
 
 function requireGreen({ exitCode, output }: GateResult, when: string): void {

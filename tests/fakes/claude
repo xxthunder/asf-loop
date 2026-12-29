@@ -1,48 +1,53 @@
 #!/usr/bin/env node
-// Stands in for Claude Code: the first call plays the tester, the second one the implementer, and each
-// further one has to resume a session and plays a fix round of the implementer.
+// Stands in for Claude Code: the first session that starts belongs to the tester, the second one to the
+// implementer and the third one to the reviewer. A call that resumes a session plays a further turn of the
+// agent the session belongs to.
 // Target copies it to <root>/fakes and writes what each of them does to <root>/agents.json.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
-const role = existsSync(join(root, "tester.prompt")) ? "implementer" : "tester";
 const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const started = option("--session-id");
 const resumed = option("--resume");
-
-// The number of the fix round; 0 for the first turn of an agent.
-let round = 0;
-while (existsSync(join(root, `${promptName(round)}.prompt`))) round++;
-if (round > 0 && resumed === undefined) throw new Error("a third agent was started");
-const agents = JSON.parse(readFileSync(join(root, "agents.json"), "utf8"));
-const agent = round === 0 ? agents[role] : agents[role].fixes[round - 1];
-if (agent === undefined) throw new Error("the implementer got a fourth turn");
 
 // A session is kept under HOME, as Claude Code keeps it. Its file names who had a turn in it.
 const sessions = join(process.env["HOME"], ".claude", "sessions");
 const id = resumed ?? started;
 const session = id === undefined ? undefined : join(sessions, id);
-if (resumed !== undefined) {
-  if (!existsSync(session)) throw new Error(`No conversation found with session ID: ${resumed}`);
-  writeFileSync(join(root, `${promptName(round)}.history`), readFileSync(session));
-} else if (session !== undefined && existsSync(session)) {
+if (resumed !== undefined && !existsSync(session)) {
+  throw new Error(`No conversation found with session ID: ${resumed}`);
+}
+if (resumed === undefined && session !== undefined && existsSync(session)) {
   throw new Error(`Session ID ${started} is already in use`);
 }
+
+const role =
+  resumed === undefined
+    ? ["tester", "implementer", "reviewer"].find((name) => !existsSync(join(root, `${name}.prompt`)))
+    : readFileSync(session, "utf8").split("\n")[0];
+if (role === undefined) throw new Error("a fourth agent was started");
+// The number of the further turn; 0 for the first turn of an agent.
+let turn = 0;
+while (existsSync(join(root, `${promptName(turn)}.prompt`))) turn++;
+const agents = JSON.parse(readFileSync(join(root, "agents.json"), "utf8"));
+const agent = turn === 0 ? agents[role] : agents[role].further[turn - 1];
+if (agent === undefined) throw new Error(`the ${role} got too many turns`);
+if (resumed !== undefined) writeFileSync(join(root, `${promptName(turn)}.history`), readFileSync(session));
 if (session !== undefined) {
   mkdirSync(sessions, { recursive: true });
   appendFileSync(session, `${role}\n`);
 }
 
-function promptName(turn) {
-  return turn === 0 ? role : `${role}-${turn}`;
+function promptName(number) {
+  return number === 0 ? role : `${role}-${number}`;
 }
 
 const print = (line) => console.log(JSON.stringify(line));
 const say = (text) => print({ type: "assistant", message: { content: [{ type: "text", text }] } });
 
-writeFileSync(join(root, `${promptName(round)}.prompt`), readFileSync(0, "utf8"));
+writeFileSync(join(root, `${promptName(turn)}.prompt`), readFileSync(0, "utf8"));
 appendFileSync(join(root, "events"), `${role}\n`);
 print({ type: "system", subtype: "init", session_id: "00000000-0000-4000-8000-000000000000" });
 say(`I am the ${role}.\n`);

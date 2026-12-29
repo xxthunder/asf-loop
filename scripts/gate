@@ -3,8 +3,11 @@
 set -e
 cd "$(dirname "$0")/.."
 # `--init` would write to the shared git configuration, which is read-only in the loop's sandbox.
-skills=submodule.vendor/xxthunder-agentic-skills.url
-git -c "$skills=$(git config --file .gitmodules "$skills")" submodule --quiet update
+set --
+for url in $(git config --file .gitmodules --name-only --get-regexp '^submodule\..*\.url$'); do
+  set -- "$@" -c "$url=$(git config --file .gitmodules "$url")"
+done
+git "$@" submodule --quiet update
 npm ci --no-audit --no-fund
 npm run typecheck
 npm test

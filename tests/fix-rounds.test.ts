@@ -57,7 +57,7 @@ for (const [when, fixes] of [
     assert.equal(exitCode, 0, output);
     const stillRed = fixes.slice(1).flatMap(() => ["implementer", "gate red"]);
     assert.deepEqual(target.events(), [
-      ...["gate green", "tester", "gate red", "implementer", "gate red"],
+      ...["gate green", "tester", "gate red", "implementer", "reviewer", "gate red"],
       ...stillRed,
       ...["implementer", "gate green"],
     ]);
@@ -161,8 +161,8 @@ test("each fix round continues the session of the implementer, which is not the 
 
   // Assert
   assert.equal(exitCode, 0, output);
-  assert.equal(target.resumedSession(1), "implementer\n");
-  assert.equal(target.resumedSession(2), "implementer\nimplementer\n");
+  assert.equal(target.resumedSession("implementer", 1), "implementer\n");
+  assert.equal(target.resumedSession("implementer", 2), "implementer\nimplementer\n");
 });
 
 test("the commit message and the doubts are those of the last answer of the implementer", (t) => {
@@ -216,7 +216,7 @@ for (const { name, fix, reason, env } of STOPS_IN_A_FIX_ROUND) {
     const outcome = target.run(["ABC-001", target.repo], env);
 
     // Assert
-    const ran: readonly Role[] = ["tester", "implementer", "implementer"];
+    const ran: readonly Role[] = ["tester", "implementer", "reviewer", "implementer"];
     assertStopped(target, outcome, reason, ran);
     assertNothingDelivered(target);
     assert.equal(fixRounds(outcome).length, 1);

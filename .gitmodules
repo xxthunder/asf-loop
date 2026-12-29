@@ -2,3 +2,7 @@
 	path = vendor/xxthunder-agentic-skills
 	url = https://github.com/xxthunder/xxthunder-agentic-skills.git
 	branch = develop
+[submodule "vendor/zettelkasten-template"]
+	path = vendor/zettelkasten-template
+	url = https://github.com/xxthunder/zettelkasten-template.git
+	branch = develop

@@ -28,4 +28,6 @@ End your last message in the form your first prompt describes, with `<done>`, or
 have to ask. This answer replaces your earlier one, which is lost:
 
 - The commit message describes the whole change, not only this fix.
-- Doubts that still hold stand in `<doubts>` again, directly before `<done>`.
+- A reviewer read your work and your doubts before the gate ran, and nobody reviews your fix. Report in
+  `<doubts>`, directly before `<done>`, only doubts that come from your work since that review. One from an
+  earlier fix round that still holds stands there again.

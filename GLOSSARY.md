@@ -43,11 +43,12 @@ _Avoid_: report, summary
 
 **Fix round**:
 A further turn of the implementer, in the same session, after a red gate on its work. A run has at most two.
+No reviewer reads what it changes.
 _Avoid_: retry, iteration, attempt
 
 **Review log**:
-What came of each turn of the implementer in a run, for the author: which changes were undone, and what the
-gate said or why the run stopped before. It is not part of the evidence package.
+What happened to the implementer's work in a run, for the author: which changes were undone, what the reviewer
+found, and what the gate said or why the run stopped before. It is not part of the evidence package.
 _Avoid_: protocol, history
 
 ## The agents
@@ -60,12 +61,27 @@ _Avoid_: test agent, QA
 The agent that makes the tester's tests pass.
 _Avoid_: coder, developer, builder
 
+**Reviewer**:
+The agent that reads the whole change after the implementer and before the gate. Nothing it changes is delivered.
+_Avoid_: critic, checker, approver
+
 **Protected file**:
 A file the implementer may not change: one the tester changed, one the gate command names by its path
 from the root of the repository, or a CI file.
 _Avoid_: locked file, frozen file
 
 **Doubt**:
-Something the implementer is not sure about although its work is done, such as an assumption or a missing
-test. A question ends the run; a doubt does not.
+Something the implementer or the reviewer is not sure about although its work is done, such as an assumption
+or a missing test. The reviewer judges the doubts of the implementer; what is left is for the author. A
+question ends the run; a doubt does not.
 _Avoid_: concern, caveat
+
+**Finding**:
+Something the reviewer says the implementer should change, with a severity (critical, important or minor), its
+place, and why it matters.
+_Avoid_: issue, comment, remark
+
+**Rubric**:
+A list of criteria the reviewer judges a change by. The general rubric holds for every repository; a
+repository can have one of its own.
+_Avoid_: checklist, guideline

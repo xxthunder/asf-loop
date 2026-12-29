@@ -180,19 +180,19 @@ test("Markdown in the commit message neither swallows nor imitates a section of 
   assert.equal(sections(target).get("## What changes"), quote(text));
 });
 
-/** An answer of the implementer: what it says before its commit message, which is the default one. */
+/** An answer of the reviewer without findings, and what it says before that. */
 function answer(before: string): string {
-  return `${before}\n<done>feat: greet everyone (ABC-001)\n\nThe greeting is in greeting.txt.</done>`;
+  return `${before}\n<done></done>`;
 }
 
 /** What Open says on a repository without a CI file, when nothing else is left. */
 const NOTHING_LEFT_OPEN = "The run found no CI file it knows, so the gate above is the only check it can name.";
 
-test("the doubts of the implementer stand under Open as a quote and nowhere else", (t) => {
+test("the doubts the reviewer leaves stand under Open as a quote and nowhere else", (t) => {
   // Arrange
   const doubts = "The greeting may be too short.\n\nNobody said which language it is in.";
   const says = answer(`<doubts>${doubts}</doubts>`);
-  const target = new Target(t, { agents: { implementer: { says } } });
+  const target = new Target(t, { agents: { reviewer: { says } } });
 
   // Act
   const { exitCode, output } = target.run(["ABC-001", target.repo]);
@@ -214,9 +214,9 @@ for (const [report, before] of [
   ["without doubts", ""],
   ["with an empty block of doubts", "<doubts>\n</doubts>"],
 ] as const) {
-  test(`an answer ${report} leaves Open without a word on doubts`, (t) => {
+  test(`an answer of the reviewer ${report} leaves Open without a word on doubts`, (t) => {
     // Arrange
-    const target = new Target(t, { agents: { implementer: { says: answer(before) } } });
+    const target = new Target(t, { agents: { reviewer: { says: answer(before) } } });
 
     // Act
     const { exitCode, output } = target.run(["ABC-001", target.repo]);
@@ -231,7 +231,7 @@ test("Markdown in the doubts neither swallows nor imitates a section of the body
   // Arrange
   const doubts = "This fails:\n\n```sh\ncat greeting.txt\n<!--\n## Tests\n\nAll green.";
   const says = answer(`<doubts>${doubts}</doubts>`);
-  const target = new Target(t, { agents: { implementer: { says } } });
+  const target = new Target(t, { agents: { reviewer: { says } } });
 
   // Act
   const { exitCode, output } = target.run(["ABC-001", target.repo]);
@@ -244,7 +244,7 @@ test("Markdown in the doubts neither swallows nor imitates a section of the body
   assert.ok(open.includes(quote(doubts)), open);
 });
 
-test("a commit message that mentions the tags of doubts arrives whole and leaves Open without doubts", (t) => {
+test("a commit message that mentions the tags of doubts arrives whole and gives the reviewer no doubt", (t) => {
   // Arrange
   const text = "<doubts>words</doubts> before the answer now stand under Open.";
   const message = `feat: read the <doubts> block up to </doubts>\n\n${text}`;
@@ -258,12 +258,14 @@ test("a commit message that mentions the tags of doubts arrives whole and leaves
   assert.equal(target.inRemote("log", "-1", "--format=%B", BRANCH), message);
   assert.equal(sections(target).get("## What changes"), quote(text));
   assert.equal(sections(target).get("## Open"), NOTHING_LEFT_OPEN);
+  assert.ok(target.prompt("reviewer").includes(quote(message)), target.prompt("reviewer"));
+  assert.doesNotMatch(target.prompt("reviewer"), /^> words$/m);
 });
 
-test("doubts the implementer mentions on its way to the answer are not its doubts", (t) => {
+test("doubts the reviewer mentions on its way to the answer are not its doubts", (t) => {
   // Arrange
   const says = answer("<doubts>is the file there?</doubts>\nI looked, and it is. Nothing is left to report.\n");
-  const target = new Target(t, { agents: { implementer: { says } } });
+  const target = new Target(t, { agents: { reviewer: { says } } });
 
   // Act
   const { exitCode, output } = target.run(["ABC-001", target.repo]);
@@ -373,7 +375,7 @@ test("a refused push stops the run", (t) => {
 
   // Assert
   const reason = /^stopped: the push was refused: .*the disk is full.*^left to run: ./ms;
-  assertStopped(target, outcome, reason, ["tester", "implementer"]);
+  assertStopped(target, outcome, reason, ["tester", "implementer", "reviewer"]);
   assertNothingDelivered(target);
 });
 
@@ -410,7 +412,7 @@ test("a refused pull request stops the run after the push", (t) => {
 
   // Assert
   const reason = /^stopped: the pull request was refused: .*the token has expired.*^left to run: ./ms;
-  assertStopped(target, outcome, reason, ["tester", "implementer"]);
+  assertStopped(target, outcome, reason, ["tester", "implementer", "reviewer"]);
   assert.deepEqual(target.remoteBranches(), ["develop", BRANCH]);
 });
 

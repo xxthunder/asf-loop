@@ -25,8 +25,9 @@ The folders:
 - `prompts/`: the prompt of each agent, a file of its own, the prompt of a fix round, and `rules.md`, the
   author's rules for building, which every agent gets. Its [README](prompts/README.md) names the source of
   what is borrowed.
-- `vendor/xxthunder-agentic-skills`: a submodule, for its `backlog.py` and `host.py`. The command runs
-  that copy, which no agent works in.
+- `vendor/`: submodules that no agent works in. The command runs `backlog.py` and `host.py` from
+  `xxthunder-agentic-skills`, and gives the reviewer the general rubric, `asf/rubric.md`, from
+  `zettelkasten-template`.
 
 ## Design rules
 

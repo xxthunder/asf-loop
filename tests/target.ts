@@ -93,7 +93,7 @@ echo 'gate green' >> ${ROOT}/events
 `;
 }
 
-export type Role = "tester" | "implementer";
+export type Role = "tester" | "implementer" | "reviewer";
 
 /** What the fake of Claude Code does in one call. */
 export interface Agent {
@@ -115,7 +115,10 @@ const AGENTS: Readonly<Record<Role, Agent>> = {
     work: "echo hello > greeting.txt; git add .; git commit -q -m 'work in progress'",
     says: "<done>feat: greet everyone (ABC-001)\n\nThe greeting is in greeting.txt.</done>",
   },
+  reviewer: { work: "true", says: "<done></done>" },
 };
+/** The most further turns an agent can have in a run. */
+const FURTHER_TURNS = [0, 1, 2, 3];
 
 export interface Item {
   readonly id: string;
@@ -127,13 +130,18 @@ export interface TargetOptions {
   readonly items?: readonly Item[];
   /** Files next to the backlog, by path. A file that starts with `#!` is executable. */
   readonly files?: Readonly<Record<string, string>>;
-  /** What differs from the default agents: a tester that demands a greeting, an implementer that adds it. */
+  /**
+   * What differs from the default agents: a tester that demands a greeting, an implementer that adds it,
+   * and a reviewer that finds nothing.
+   */
   readonly agents?: Readonly<Partial<Record<Role, Partial<Agent>>>> & {
     /**
-     * What the implementer does in its first and second fix round. Without an entry it does nothing
-     * and says its default answer.
+     * What the implementer does in its further turns, at most four, whatever sent it there. Without an
+     * entry it does nothing and says its default answer.
      */
     readonly fixes?: readonly Partial<Agent>[];
+    /** What the reviewer does in its further turns. Without an entry it finds nothing. */
+    readonly rereviews?: readonly Partial<Agent>[];
   };
   /** The URL of origin instead of the path of the remote: a repository at github.com, over ssh. */
   readonly github?: `git@github.com:${string}`;
@@ -191,7 +199,12 @@ export class Target {
       implementer: {
         ...AGENTS.implementer,
         ...options.agents?.implementer,
-        fixes: [0, 1].map((index) => ({ ...idle, ...options.agents?.fixes?.[index] })),
+        further: FURTHER_TURNS.map((index) => ({ ...idle, ...options.agents?.fixes?.[index] })),
+      },
+      reviewer: {
+        ...AGENTS.reviewer,
+        ...options.agents?.reviewer,
+        further: FURTHER_TURNS.map((index) => ({ ...AGENTS.reviewer, ...options.agents?.rereviews?.[index] })),
       },
     };
     writeFileSync(join(this.root, "agents.json"), this.fill(JSON.stringify(agents)));
@@ -238,6 +251,11 @@ export class Target {
     return this.#sh("git", ["-C", this.repo, ...args]);
   }
 
+  /** What git prints in the worktree of the default item. */
+  inWorktree(...args: string[]): string {
+    return this.#sh("git", ["-C", this.worktree("ABC-001"), ...args]).trim();
+  }
+
   /** What git prints in the remote. */
   inRemote(...args: string[]): string {
     return this.#sh("git", ["-C", this.remote, ...args]).trim();
@@ -262,14 +280,14 @@ export class Target {
     return this.#lines("events");
   }
 
-  /** The prompt an agent got: in its first turn, or in a fix round of the implementer. */
-  prompt(role: Role, round?: number): string {
-    return read(this.root, `${round === undefined ? role : `${role}-${round}`}.prompt`);
+  /** The prompt an agent got: in its first turn, or in a further one, counted from 1. */
+  prompt(role: Role, further?: number): string {
+    return read(this.root, `${further === undefined ? role : `${role}-${further}`}.prompt`);
   }
 
-  /** Who had a turn in the session a fix round resumed, before that round. */
-  resumedSession(round: number): string {
-    return read(this.root, `implementer-${round}.history`);
+  /** Who had a turn in the session a further turn of an agent resumed, before that turn. */
+  resumedSession(role: Role, further: number): string {
+    return read(this.root, `${role}-${further}.history`);
   }
 
   /** The pull requests the GitHub CLI was asked to open, the refused ones too. */

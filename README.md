@@ -1,16 +1,16 @@
 # asf-loop
 
 A command that builds one item of a repository's backlog without a human at hand and opens a pull
-request with the result. One agent writes the failing tests, another makes them pass, and the run ends
-on the repository's gate, the command that runs all of its checks, never on an agent's word. The agents
-work in a sandbox that hides your keys.
+request with the result. One agent writes the failing tests, another makes them pass, a third reviews the
+change, and the run ends on the repository's gate, the command that runs all of its checks, never on an
+agent's word. The agents work in a sandbox that hides your keys.
 
 You describe the work in a Markdown file in `docs/backlog/`, with acceptance criteria, and start the
 command with the ID of that item. You come back to a pull request that says what changed and how it was
 tested, or to the reason why the run stopped.
 
-**Status**: in progress. No agent reviews the work yet, so read the pull request with care. What comes
-next is in the [backlog](docs/backlog/README.md).
+**Status**: in progress. What the reviewer finds is not fixed yet: it stands in the pull request, so read it
+with care. What comes next is in the [backlog](docs/backlog/README.md).
 
 | Document | Answers |
 | --- | --- |
@@ -142,9 +142,13 @@ A run goes through these steps:
    be green.
 2. The tester writes the failing tests. The gate has to be red now.
 3. The implementer makes them pass. The command undoes what it changed in the tester's files, the gate
-   script and the CI files. Then the gate has to be green. A red gate goes back to the implementer with
-   its output, for at most two fix rounds.
-4. Tests and code become one commit, which is pushed and gets a pull request. Its body says what
+   script and the CI files.
+4. The reviewer reads the whole change: first whether it is what the item asks for, then how well it is
+   built. It also judges the doubts of the implementer. Its findings and the doubts that are left stand in
+   the pull request and do not stop the run. Nothing the reviewer changes is delivered.
+5. The gate has to be green. A red gate goes back to the implementer with its output, for at most two fix
+   rounds.
+6. Tests and code become one commit, which is pushed and gets a pull request. Its body says what
    changes, how it was tested and what is left.
 
 The gate runs on a fresh checkout of what is committed, never in the worktree. The item stays In
@@ -162,8 +166,8 @@ work gets the branch `feature/<item-id>-<slug>` and the worktree
 
 Branch and worktree stay after every run that started; remove them before the next run of the same
 item. The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and so does the
-review log, `review-log.md`. It says for the first turn of the implementer and for each fix round what was
-undone and what the gate said. The command says where they are. After a refused push or pull request,
+review log, `review-log.md`. It says what was undone in each turn of the implementer, what the reviewer
+found and what the gate said. The command says where they are. After a refused push or pull request,
 that folder also holds what is left to deliver, and the message gives the command for it.
 
 Some limits:
@@ -185,6 +189,10 @@ Some limits:
   - the target of a symbolic link
 
   A `.gitattributes` the implementer changes can also alter how a protected file reads in the checkout.
+- The reviewer does not see what a fix round changes, so look at it yourself when the review log names one.
+- A branch or tag the reviewer creates stays in your repository. It is not delivered.
+- A change the reviewer makes to a file that git ignores, such as an installed dependency, stays in the
+  worktree. It is not delivered, and the gate, which runs on a fresh checkout, does not see it.
 - A run cannot build an item for which the implementer has to change the gate script or a CI file: the
   command undoes that change.
 
@@ -194,9 +202,15 @@ command cannot know:
 | Section | Line | Without it |
 | --- | --- | --- |
 | `Closed loop` | ``- **Gate**: `<command>` `` | an executable `scripts/gate`; without that, the run does not start |
+| `Closed loop` | ``- **Rubric**: `<file>` `` | `docs/rubric.md`; without that, `CONTRIBUTING.md`; without either, only the general rubric counts |
 | `Integration` | ``- **Delivery**: `pull-request` `` | `pull-request` |
 
 The delivery `fast-forward` is known, but not supported yet.
+
+A rubric is a file with the criteria the reviewer judges a change by. A run does not start when the line
+names something that is no file in the repository. The reviewer also gets the
+[general rubric](https://github.com/xxthunder/zettelkasten-template/blob/develop/asf/rubric.md) of the
+Agentic Software Forge.
 
 The agents also get [general rules for building](prompts/rules.md), such as test-first and code in
 English. The rules of your repository, and the way its code and tests are already written, come first.
