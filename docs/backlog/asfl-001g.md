@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2026-12-29)
 priority: Medium
 component: "the sandbox, the README"
 blocked_by: [ASFL-001b]
@@ -21,18 +21,18 @@ The sandbox starts with an empty environment. On a machine behind a proxy, an ag
 
 ## Acceptance criteria
 
-- [ ] In the real sandbox, the author's SSH keys and the credentials of the forge tools cannot be read, and the ssh agent cannot be reached
-- [ ] A push from inside the sandbox to a remote that needs the author's credentials fails
-- [ ] The environment inside holds the token for Claude and no other credential of the author
-- [ ] Behind a proxy, an agent and the gate reach the network without anything in the target repository: the command passes on the proxy variables (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, in upper and lower case) and the variables that name an extra CA certificate, such as `NODE_EXTRA_CA_CERTS`, and the certificate file can be read inside. Without a proxy nothing is added
-- [ ] A proxy address that holds a user name or a password is not passed on; the run does not start, with exit 2 and the reason
-- [ ] The check uses the command's own sandbox setup, not a copy of it, and is one command
-- [ ] Where Bubblewrap cannot run, macOS and native Windows included, the check fails with that reason instead of passing, and the command does not start a run
-- [ ] The gate of a repository that uses `uv` runs in the sandbox
-- [ ] It is known whether a gate that starts Docker containers runs in the sandbox, and what that would open; where it does not run, the README says so
-- [ ] The command takes the token from the environment, else from the file. Without one the run does not start, with exit 2 and the way to get one; a file that others can read is refused. Tests cover each case
-- [ ] The token appears in no message and no log the command writes
-- [ ] The README says how to set up a machine, where the token goes and how to run the check
+- [x] In the real sandbox, the author's SSH keys and the credentials of the forge tools cannot be read, and the ssh agent cannot be reached
+- [x] A push from inside the sandbox to a remote that needs the author's credentials fails
+- [x] The environment inside holds the token for Claude and no other credential of the author
+- [x] Behind a proxy, an agent and the gate reach the network without anything in the target repository: the command passes on the proxy variables (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, in upper and lower case) and the variables that name an extra CA certificate, such as `NODE_EXTRA_CA_CERTS`, and the certificate file can be read inside. Without a proxy nothing is added
+- [x] A proxy address that holds a user name or a password is not passed on; the run does not start, with exit 2 and the reason
+- [x] The check uses the command's own sandbox setup, not a copy of it, and is one command
+- [x] Where Bubblewrap cannot run, macOS and native Windows included, the check fails with that reason instead of passing, and the command does not start a run
+- [x] The gate of a repository that uses `uv` runs in the sandbox
+- [x] It is known whether a gate that starts Docker containers runs in the sandbox, and what that would open; where it does not run, the README says so
+- [x] The command takes the token from the environment, else from the file. Without one the run does not start, with exit 2 and the way to get one; a file that others can read is refused. Tests cover each case
+- [x] The token appears in no message and no log the command writes
+- [x] The README says how to set up a machine, where the token goes and how to run the check
 
 ## Scope decisions
 
@@ -40,10 +40,14 @@ Decided by the author on 2026-12-29:
 
 - **macOS is an item of its own**, [ASFL-001j](asfl-001j.md). It needs a run on a Mac, and the first real item does not have to wait for that.
 
-Decided while building on 2026-12-29, for the author to confirm with the UAT:
+Decided while building, and confirmed by the author with the UAT on 2026-12-29:
 
 - **A CA certificate is passed on without a proxy too.** "Without a proxy nothing is added" is read as: a variable that is not set outside is not set inside. A network can inspect TLS without a proxy variable, and the certificate is needed there as well.
 - **An `origin` that holds a password stops the start.** The sandbox shows the `.git/config` of the target repository, so with such an address a push from inside could sign in. The run is refused as with a password in the proxy address. A user name alone is allowed, because it is common in clone addresses; a token used as a user name is therefore not noticed.
+
+Decided by the author after the UAT on 2026-12-29:
+
+- **The CI fails without Bubblewrap.** It skipped the tests in the real sandbox without a failure there, so a green CI would have said nothing about the sandbox. On the author's machine the skip stays.
 
 ## Technical notes
 
@@ -64,6 +68,8 @@ The command reads the token for Claude from the environment, else from `~/.confi
 
 **Breaking:** a run no longer starts without a token, with a password in a proxy address, or with a password in an address of `origin`.
 
+Where Bubblewrap cannot run, the tests in the real sandbox are skipped, but fail on a CI.
+
 The rebase had no conflict.
 
 ### Tests
@@ -71,31 +77,24 @@ The rebase had no conflict.
 | Where | What ran | Result |
 | --- | --- | --- |
 | Locally, after the rebase | `scripts/gate`: typecheck and 126 tests, 20 of them in the real sandbox | green, none skipped |
-| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52504505277), the tests in the real sandbox included | green, none skipped |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52519407393), the tests in the real sandbox included | green, none skipped |
 | Locally, in the real sandbox | the command, behind a proxy, on a repository whose gate runs `uv run --with pyyaml` and that holds no `.sandcastle/.env` | uv loads the package and runs |
 | Locally, in the real sandbox | `podman info`, and `docker run` through a wrapper that calls rootless Podman | both fail: Podman does not start there, and no socket of Docker or Podman is there |
 | Locally, in the real sandbox | `npm run check-sandbox` with stand-ins for the keys and a local remote | exit 0 |
+| Locally, with a `bwrap` that cannot run | `CI=true node --test` on `tests/network.test.ts` and `tests/sandbox.test.ts` | red: 8 tests fail, none skipped. Before the change: green, 20 skipped |
+| UAT by the author, on 2026-12-29 | `npm run check-sandbox` with the real keys and the real `origin` over https | no `FAILED`; the keys that exist, the ssh agent, the push and the environment are `ok` |
+| UAT by the author, on 2026-12-29 | a run behind a proxy on a throwaway repository, with the token from the file and without a `.sandcastle/.env` | red after the tester, green after the implementer, then `stopped: the pull request was refused`, as expected with a folder as the remote |
 
-The tests in the real sandbox are skipped where Bubblewrap cannot run. The CI runs them, because GitHub's image for the runner brings Bubblewrap.
+The CI runs the tests in the real sandbox, because GitHub's image for the runner brings Bubblewrap. No automated test covers that they fail without it; the run with a `bwrap` that cannot run shows it.
 
 ### Your steps
 
-1. The UAT on `develop`. Put the token into its file first, as the [README](../../README.md#setup) says. Then run the check with your real keys. It signs in at GitHub with `git push --dry-run`, which changes nothing.
-
-   ```bash
-   git -C ~/dev/xxthunder/asf-loop pull && npm --prefix ~/dev/xxthunder/asf-loop ci
-   npm --prefix ~/dev/xxthunder/asf-loop run check-sandbox
-   ```
-
-   Expected: exit 0, no line with `FAILED`, and `ok: push`.
-2. Behind a proxy, a real run on the throwaway repository of [ASFL-001b](asfl-001b.md#your-steps), without the `export` of the token and without a `.sandcastle/.env`. It uses tokens of your Claude plan. Expected: exit 1 with `stopped: the pull request was refused`, after a red gate and a green one.
-3. Tick the acceptance criteria and close ASFL-001g.
+None. The UAT holds, and the item is closed.
 
 ### Open
 
-- The CI would skip the tests in the real sandbox without a failure if GitHub's image lost Bubblewrap. No follow-up item.
 - Docker itself was not tried, because the machine has only Podman. That a gate with Docker does not run follows from the missing socket. No follow-up item.
-- A push over ssh was not tried. The UAT covers it only where `origin` is an ssh address. No follow-up item.
+- A push over ssh was not tried, because `origin` was an https address in the UAT. No follow-up item.
 - A token that an agent writes into a file it commits is not searched for, so a delivery could publish it. No follow-up item.
 - A command that is killed leaves the log of the running agent unmasked. The log stays on the author's machine. No follow-up item.
 - Nothing checks the rest of the target's `.git/config`, which the sandbox shows, nor keys in other places. The README names them. No follow-up item.
