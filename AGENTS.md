@@ -8,10 +8,12 @@ A TypeScript script on top of [Sandcastle](https://github.com/mattpocock/sandcas
 one backlog item through the closed loop. The design and the work are in the
 [backlog](docs/backlog/README.md); [README.md](README.md) says how to set it up and run it.
 
-- `src/`: the command. Node.js runs the TypeScript as it is, there is no build.
+- `src/`: the command, and the check of what its sandbox hides (`check-sandbox.ts`). Node.js runs the
+  TypeScript as it is, there is no build.
 - `tests/`: they run the command against a throwaway repository with a local bare remote and look only
   at what it leaves behind. Internal functions have no tests of their own. The tests switch the
-  sandbox off with `ASF_LOOP_SANDBOX=off`.
+  sandbox off with `ASF_LOOP_SANDBOX=off`, except those that look into the real one
+  (`network.test.ts`, `sandbox.test.ts`). Those are skipped where Bubblewrap cannot run, as on the CI.
 - `prompts/`: the prompt of each agent, a file of its own.
 - `vendor/xxthunder-agentic-skills`: a submodule, for its `backlog.py` and `host.py`. The command runs
   that copy, which no agent works in.

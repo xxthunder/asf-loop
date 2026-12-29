@@ -12,6 +12,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "check-sandbox": "node src/check-sandbox.ts",
     "typecheck": "tsc",
     "test": "node --test 'tests/**/*.test.ts'"
   },

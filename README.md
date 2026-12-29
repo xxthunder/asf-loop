@@ -18,12 +18,17 @@ ends the run. The work is in the [backlog](docs/backlog/README.md).
 
 ## Setup
 
+Set up a new machine in this order: the programs, the clone, the token, the check.
+
 It needs Linux or WSL2 with [Bubblewrap](https://github.com/containers/bubblewrap), Node.js 24 or
-later, git and [uv](https://docs.astral.sh/uv/). A run also needs, on the `PATH`:
+later, git and [uv](https://docs.astral.sh/uv/). On Debian and Ubuntu, `sudo apt install bubblewrap git`
+installs the two that come with the system. A run also needs, on the `PATH`:
 
 - `claude`, [Claude Code](https://code.claude.com/docs), and a token for it, see below. The sandbox
   does not see the login of your own Claude Code.
 - `gh`, signed in, for a repository on GitHub. It stays outside the sandbox.
+
+Then get the command:
 
 ```bash
 git clone --recurse-submodules https://github.com/xxthunder/asf-loop.git
@@ -52,6 +57,12 @@ The token for Claude goes into the file `~/.config/asf-loop/token`, which only y
 A token in the environment, `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, comes before the one
 in the file. Without a token, or with a file that others can access, the run does not start.
 
+At the end, check the sandbox. See [The sandbox](#the-sandbox) for what the lines mean.
+
+```bash
+npm run check-sandbox
+```
+
 Behind a proxy, the command passes your settings on into the sandbox: `HTTPS_PROXY`, `HTTP_PROXY`,
 `NO_PROXY` and their lower-case forms, and the variables that name an extra CA certificate, such as
 `NODE_EXTRA_CA_CERTS`, with the file or folder each one names. Inside, such a variable holds the
@@ -59,6 +70,49 @@ resolved path: absolute, with links followed. The target repository needs nothin
 certificate variables are passed on without a proxy too, for a CA of your own. A proxy address with an
 `@`, as a user name or password has it, is refused, and so is a certificate path that
 does not exist: the run does not start.
+
+## The sandbox
+
+The agents and the gate run in a sandbox that hides your keys. The check shows that this holds on
+your machine. Run it after the setup and after every update of Sandcastle:
+
+```bash
+npm run check-sandbox
+```
+
+It sets the sandbox up as a run does and tries to get at your keys from inside, once as the gate and
+once as an agent. A small program takes the place of Claude Code, so the check spends no tokens. It
+tries these things:
+
+- To read each file in `~/.ssh` and the files where `gh`, git, `~/.netrc`, Claude Code and this
+  command keep a password or a token.
+- To reach your ssh agent.
+- To push a new branch to the `origin` of your clone of this repository, with `git push --dry-run`. This
+  signs in and changes nothing. The push has to succeed outside the sandbox, so you need the right to
+  push there.
+- To find a variable in the environment that does not belong there.
+
+Each line begins with the result. The check prints no key and no token.
+
+| Line | Meaning |
+| --- | --- |
+| `ok` | The sandbox hides it from the gate and from an agent |
+| `nothing to hide` | There is no key at this place |
+| `FAILED` | The sandbox shows it, or the check could not prove that it is hidden. The line says which |
+| `cannot check` | Nothing was checked, for example because the sandbox cannot run, there is no token, or a proxy address or certificate path is refused. The line gives the reason |
+
+The check does not look for keys in other places: a folder that `GH_CONFIG_DIR` or `XDG_CONFIG_HOME`
+names, a keyring, or an `IdentityFile` outside `~/.ssh`.
+
+The exit code is 0 when nothing failed, 1 after a `FAILED` and 2 after `cannot check`.
+
+The command starts only where Bubblewrap runs. It therefore starts neither on macOS nor on native
+Windows.
+
+A gate that starts containers does not run in the sandbox. The socket of Docker is not there. Podman
+needs no socket, but it does not start there. To open the socket of either one would give an agent
+everything that Docker or Podman can do. With Docker as usual, these are the rights of root on your
+machine. With rootless Podman, they are your own rights, your keys included.
 
 ## Usage
 
