@@ -10,7 +10,6 @@
 ## Table of Contents
 
 ### Open
-- [ASFL-001k — The documentation shows how the loop is built and stays true](asfl-001k.md)
 - [ASFL-001j — A run works on macOS too, in the Seatbelt sandbox](asfl-001j.md)
 - [ASFL-001i — Every agent knows the author's rules for building](asfl-001i.md)
 - [ASFL-001h — A run works through the tasks of a story](asfl-001h.md)
@@ -20,6 +19,7 @@
 - [ASFL-001c — The implementer cannot touch the tests and gets two tries at a red gate](asfl-001c.md)
 
 ### In Progress
+- [ASFL-001k — The documentation shows how the loop is built and stays true](asfl-001k.md)
 - [ASFL-001 — One command builds a refined item, ends on the gate and delivers it the way its repository says](asfl-001.md)
 
 ### Done

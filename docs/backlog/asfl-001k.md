@@ -1,5 +1,5 @@
 ---
-status: Open
+status: In Progress
 priority: Medium
 component: "`docs/architecture.md`, `docs/adr/`, `GLOSSARY.md`, `CONTRIBUTING.md`, `README.md`, `AGENTS.md`"
 blocked_by: [ASFL-001g]
