@@ -1,0 +1,206 @@
+# Architecture
+
+How the command is built today. The [README](../README.md) says how to use it, the
+[backlog](backlog/README.md) what is planned. Words such as run, stop and base are defined in the
+[glossary](../GLOSSARY.md).
+
+## Purpose
+
+The command builds one backlog item of a target repository without a human at hand and delivers it as a
+pull request. A script decides the order of the steps and when the run ends. Agents do the work, and
+the target repository's gate decides whether it is good.
+
+## System context
+
+```mermaid
+flowchart LR
+    author["Author<br/>or an assistant on the author's word"]
+    loop["asf-loop"]
+    target["Target repository<br/>on the author's machine"]
+    origin["origin<br/>the remote of the target repository"]
+    forge["Forge<br/>for example GitHub"]
+    claude["Claude"]
+
+    author -->|starts with an item ID| loop
+    loop -->|adds branch and worktree| target
+    loop -->|reads the default branch, pushes| origin
+    loop -->|opens the pull request| forge
+    loop -->|gives the work to agents of| claude
+    author -->|reviews and merges| forge
+```
+
+Everything the command has to know about a target repository, it reads from there: the item from the
+backlog in `docs/backlog/`, the gate and the delivery from the repository's rule file. It reads them
+from the default branch of `origin`, never from the author's checkout.
+
+## Containers
+
+Single container: one command, started for one run, with nothing that keeps running. A second command,
+`npm run check-sandbox`, checks the sandbox on the author's machine. Both use the components below.
+
+## Components
+
+```mermaid
+flowchart TB
+    start["Start"]
+    build["Build"]
+    delivery["Delivery"]
+    agent["Agent"]
+    gate["Gate"]
+    clone["Delivery clone"]
+    sandbox["Sandbox"]
+    check["Sandbox check"]
+
+    plugin["Scripts of xxthunder-dev-skills<br/>(submodule)"]
+    sandcastle["Sandcastle<br/>(library)"]
+
+    start -->|hands the run to| build
+    build -->|hands the commit to| delivery
+    build --> agent
+    build --> gate
+    build --> clone
+    delivery --> clone
+    gate --> clone
+    gate --> sandbox
+    build --> sandbox
+    check --> sandbox
+    check --> agent
+    agent --> sandcastle
+    sandbox --> sandcastle
+    start --> plugin
+    delivery --> plugin
+```
+
+An arrow without words means "uses". [`main.ts`](../src/main.ts) is the command itself: it sets up the
+sandbox and finds the token first, then calls Start, Build and Delivery in this order. It creates the
+delivery clone, and turns the outcome into messages and the exit code.
+
+| Component | Files in `src/` | Responsible for |
+| --- | --- | --- |
+| Start | `start.ts` | What has to hold in the target repository before a run starts: finds the default branch, reads item, gate and delivery, sets the item to In Progress, creates branch and worktree |
+| Build | `build.ts` | The order from the gate on the base to the gate on the finished commit, and the verdict on each gate |
+| Agent | `agent.ts`, `prompts/` | Starts Claude Code with the prompt of its role, reads the answer, commits what the agent left uncommitted, keeps its log |
+| Gate | `gate.ts` | Runs the gate of the target repository on a fresh checkout of exactly one commit |
+| Sandbox | `sandbox.ts`, `network.ts` | Sets up the sandbox and says which proxy and certificate settings go in |
+| Delivery clone | `clone.ts` | The script's own copy of the repository, which no sandbox sees: takes over the agents' commits, folds them into one, hands out checkouts for the gate |
+| Delivery | `pull-request.ts`, `evidence.ts` | Writes the evidence package, pushes the commit and opens the pull request. After a refusal it says which command is left to run |
+| Sandbox check | `check-sandbox.ts`, `sandbox-probe.ts` | Shows on the author's machine that the sandbox hides the keys |
+
+The other files are helpers: `backlog.ts` reads and changes items through the plugin's `backlog.py`,
+`rules.ts` reads the lines in the rule file, `token.ts` finds the token for Claude and masks it in what
+the run shows or keeps, `exec.ts` runs programs, `files.ts` removes folders.
+
+[Sandcastle](https://github.com/mattpocock/sandcastle) starts the agents and provides the sandbox. The
+submodule brings two scripts of the plugin: `backlog.py` for the items, and `host.py`, which opens the
+pull request at the forge.
+
+## Key flows
+
+### A run
+
+```mermaid
+flowchart TD
+    call(["Command with an item ID"]) --> check{"Can the run start?"}
+    check -->|no| notStarted(["Not started: exit 2"])
+    check -->|yes| pull["Set the item to In Progress,<br/>create branch and worktree,<br/>push the default branch"]
+    pull -->|fails| notStarted
+    pull --> baseGate{"Gate on the base"}
+    baseGate -->|red| stopped(["Stop: exit 1"])
+    baseGate -->|green| tester["Tester writes the failing tests"]
+    tester -->|asks or fails| stopped
+    tester --> redGate{"Gate on the tests"}
+    redGate -->|green| stopped
+    redGate -->|red| implementer["Implementer makes them pass"]
+    implementer -->|asks or fails| stopped
+    implementer --> fold["Fold tests and code into one commit"]
+    fold -->|nothing to deliver| stopped
+    fold --> lastGate{"Gate on that commit"}
+    lastGate -->|red| stopped
+    lastGate -->|green| deliver["Push the branch,<br/>open the pull request"]
+    deliver -->|refused| stopped
+    deliver --> delivered(["Delivered: exit 0"])
+```
+
+- **Can the run start?** The sandbox works, there is a token for Claude, the item is a story that is
+  Open or In Progress, the repository names its gate and a known delivery, and no branch or worktree of
+  an earlier run is in the way.
+- **Setting the item to In Progress** is a commit on the default branch. It is pushed as the last step of
+  the start, so that whatever fails before leaves the remote as it was. An item that is already In
+  Progress needs no commit.
+- **The gate runs three times**, each time in a sandbox of its own on a fresh checkout. A file that is
+  uncommitted or ignored can therefore not make it green, and the commit it was green on is the one that
+  is pushed.
+- **The gate has to be red after the tester.** Otherwise the new tests show nothing.
+- **Only the prompt tells the implementer to leave the tests and the gate alone.** The script does not
+  undo such a change yet, so the review of the pull request has to look for it.
+- **A gate has no time limit.** One that hangs keeps the run waiting.
+- **An agent ends** with an answer: it is done, or it asks a question. A question ends the run, because
+  nobody is there to answer. So do an agent that fails, one that hangs, and one that ends without an
+  answer.
+- **A change to `.sandcastle/.env`** also stops the run, after either agent.
+
+The [README](../README.md#usage) says what a run leaves behind and what the exit codes mean.
+
+### The border of the sandbox
+
+```mermaid
+flowchart LR
+    subgraph outside["Outside: the author's rights"]
+        script["The script"]
+        keys["The author's keys<br/>ssh, forge, ssh agent"]
+        token["Token for Claude"]
+        clone["Delivery clone"]
+        origin["origin and forge"]
+    end
+    subgraph agents["Sandbox of the agents"]
+        claude["Tester, then implementer"]
+        worktree["Worktree of the run"]
+    end
+    subgraph gates["Sandbox of the gate, a new one each time"]
+        gate["Gate"]
+        checkout["Fresh checkout of one commit"]
+    end
+
+    token -->|as a variable| claude
+    script -->|prompt| claude
+    claude -->|answer| script
+    claude <--> worktree
+    worktree -->|commits, by git fetch| clone
+    clone -->|checkout| checkout
+    gate <--> checkout
+    gate -->|exit code and output| script
+    keys -->|used by git and the forge's program| script
+    clone -->|push| origin
+```
+
+| | Agents | Gate |
+| --- | --- | --- |
+| Token for Claude | yes | no |
+| The author's keys | no, see below | no, see below |
+| Proxy and certificate settings | yes | yes |
+| Can write to | the worktree, and commits and branches in the author's repository | its own checkout |
+| Home and `/tmp` | empty at first, shared by both agents, gone afterwards | empty at first, gone afterwards |
+| Network | open | open |
+
+- **The target repository can let more in.** When its default branch has a `.sandcastle/.env`, Sandcastle
+  fills the variables this file names from the environment of the command, for the agents and the gate.
+  And what stands in its `.git/config` can be read inside. The [README](../README.md#the-sandbox) says
+  what to keep out of it.
+- **Programs come from the machine.** The system folders and the folders on `PATH` can be read inside,
+  not written. The rest of the author's home is not there.
+- **An agent can write to the author's repository**, because a worktree shares its git directory. Sandcastle
+  makes the configuration and the hooks there read-only. The script does not rely on that: after the
+  first agent has started, its own git works in the delivery clone and only fetches from the repository.
+- **The delivery clone holds the address of `origin`**, and so does each checkout for the gate. An address
+  with a password would therefore show it inside, so a run with one does not start.
+- **What an agent says is text.** The script quotes it in the pull request and never runs it.
+- **The token is masked** in the logs of the agents, in the messages of the run and in the output of a red
+  gate. An agent can read it, and nothing searches the files it commits.
+
+## Glossary
+
+See [GLOSSARY.md](../GLOSSARY.md).
+
+## Decisions
+
+Recorded as ADRs, see [docs/adr/README.md](adr/README.md).

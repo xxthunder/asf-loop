@@ -1,0 +1,52 @@
+# asf-loop
+
+The words this repository uses for building one backlog item without a human at hand. The words it
+shares with the rest of the Agentic Software Forge stand in the
+[glossary of the forge](https://github.com/xxthunder/zettelkasten-template/blob/HEAD/asf/GLOSSARY.md):
+item, epic, story, task, closed loop and gate.
+
+## The people and places
+
+**Author**:
+The person who refines an item, starts the run and accepts the result.
+_Avoid_: user, maintainer, owner
+
+**Target repository**:
+The repository whose item a run builds.
+_Avoid_: project, client repository
+
+## The run
+
+**Run**:
+One execution of the command for one item.
+_Avoid_: job, session
+
+**Not started**:
+The outcome of a run that was refused before it began and has changed nothing.
+_Avoid_: failed, skipped
+
+**Stop**:
+The end of a run that began and did not complete its delivery. What was built stays for the author.
+_Avoid_: failure, abort, crash
+
+**Base**:
+The commit the work starts from: the default branch, with the item In Progress.
+_Avoid_: main, starting point
+
+**Delivery**:
+Bringing the work to where the target repository wants it.
+_Avoid_: release, deployment, landing
+
+**Evidence package**:
+What changes, how it was tested and what is left, for a reader who did not follow the run.
+_Avoid_: report, summary
+
+## The agents
+
+**Tester**:
+The agent that writes the failing tests, before there is an implementation.
+_Avoid_: test agent, QA
+
+**Implementer**:
+The agent that makes the tester's tests pass.
+_Avoid_: coder, developer, builder
