@@ -73,7 +73,7 @@ The run stops, and delivers nothing, when:
 - the gate is red on the base, or both gates are green after a tester;
 - the gate of a task or of the story is still red after two fix rounds;
 - a dispute is still open after two exchanges;
-- an agent reports a question that would change the item's scope or an acceptance criterion;
+- an agent reports a question that would change the item's scope or an acceptance criterion, or the implementer says that it cannot do the work well;
 - an agent fails, hangs or hits a usage limit;
 - a conflict of the rebase raises a question of scope;
 - the delivery fails, for example on a refused push. The stop then gives the command that is left to run.

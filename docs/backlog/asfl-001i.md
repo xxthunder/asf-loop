@@ -36,8 +36,16 @@ The author's other instructions, such as those on conversations, machines and th
 - [ ] What is taken from `superpowers` and from Matt Pocock's skills is named with version and licence
 - [ ] A real run on a throwaway repository has gone through with the new prompts
 
+## Scope decisions
+
+Settled during the build on 2026-12-29, for the author to confirm in the UAT:
+
+- The implementer also ends the run with a question when it cannot do the work well. This is a stop that [ASFL-001](asfl-001.md) did not list before.
+- The way a repository's code and tests are already written comes first too, not only its written rules. Most repositories do not write down such habits.
+- Doubts count only as one block directly before the answer. The script does not look for them elsewhere, because an agent can mention the tag on its way. A doubt in another place is only in the log.
+
 ## Technical notes
 
-- Tester: `writing-good-tests.md` in the skill `test-driven-development` of `superpowers` 7.0.2, and `tests.md` and `mocking.md` in the skill `tdd` of `mattpocock-skills` 1.3.2. Both are MIT.
+- Tester: `writing-good-tests.md` in the skill `test-driven-development` of `superpowers` 7.0.2, and `tests.md` and `mocking.md` in the skill `tdd` of `mattpocock-skills` 1.3.1. Both are MIT.
 - Implementer: the self-review and the part on giving up in `implementer-prompt.md` of `superpowers` 7.0.2.
 - The rules are the general ones of the author's global instructions. They stand here a second time, because the sandbox does not see those.
