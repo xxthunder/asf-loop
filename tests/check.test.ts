@@ -2,30 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { GREEN, Target, type TargetOptions } from "./target.ts";
-
-interface Refusal extends TargetOptions {
-  /** Prepares the target further; returns what differs in the environment of the run. */
-  readonly arrange?: (target: Target) => NodeJS.ProcessEnv | void;
-}
-
-/** A run that does not start: exit 2, the reason, and nothing changed. */
-function refuses(name: string, refusal: Refusal, id: string, reason: RegExp): void {
-  test(`a run does not start ${name}`, (t) => {
-    // Arrange
-    const target = new Target(t, refusal);
-    const env = refusal.arrange?.(target) ?? {};
-    const before = target.state();
-
-    // Act
-    const { exitCode, output } = target.run([id, target.repo], env);
-
-    // Assert
-    assert.equal(exitCode, 2, output);
-    assert.match(output, reason);
-    assert.deepEqual(target.state(), before);
-  });
-}
+import { GREEN, refuses, Target } from "./target.ts";
 
 refuses("for an item that is missing", {}, "ABC-002", /ABC-002: no such item/);
 refuses("for something that is no item ID", {}, "../README", /"\.\.\/README" is not an item ID/);

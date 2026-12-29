@@ -21,9 +21,8 @@ ends the run. The work is in the [backlog](docs/backlog/README.md).
 It needs Linux or WSL2 with [Bubblewrap](https://github.com/containers/bubblewrap), Node.js 24 or
 later, git and [uv](https://docs.astral.sh/uv/). A run also needs, on the `PATH`:
 
-- `claude`, [Claude Code](https://code.claude.com/docs), and a token for it in the environment:
-  `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`. The sandbox does not
-  see the login of your own Claude Code.
+- `claude`, [Claude Code](https://code.claude.com/docs), and a token for it, see below. The sandbox
+  does not see the login of your own Claude Code.
 - `gh`, signed in, for a repository on GitHub. It stays outside the sandbox.
 
 ```bash
@@ -31,6 +30,27 @@ git clone --recurse-submodules https://github.com/xxthunder/asf-loop.git
 cd asf-loop
 npm ci
 ```
+
+The token for Claude goes into the file `~/.config/asf-loop/token`, which only you may read.
+
+1. Get a token.
+
+   ```bash
+   claude setup-token
+   ```
+
+2. Create the folder and the file.
+
+   ```bash
+   mkdir -p -m 700 ~/.config/asf-loop
+   (umask 077 && cat > ~/.config/asf-loop/token)
+   ```
+
+3. Paste the token, press Enter, then press Ctrl+D. This keeps the token out of your shell history.
+4. If the file already existed, run `chmod 600 ~/.config/asf-loop/token`.
+
+A token in the environment, `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, comes before the one
+in the file. Without a token, or with a file that others can access, the run does not start.
 
 ## Usage
 

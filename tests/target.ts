@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { TestContext } from "node:test";
+import { test, type TestContext } from "node:test";
 
 const MAIN = join(import.meta.dirname, "..", "src", "main.ts");
 const FAKES = join(import.meta.dirname, "fakes");
@@ -25,6 +25,39 @@ const ROOT = "@root@";
 const RUN_TIMEOUT_MS = 120_000;
 
 export const GREEN = "#!/bin/sh\nexit 0\n";
+
+/** The token for Claude that every run finds in its environment. */
+export const TOKEN_FROM_ENV = "token-from-env";
+
+/** Variables of the machine the command looks at; no test depends on what the author has set. */
+const MACHINE_VARIABLES = [
+  "ANTHROPIC_API_KEY",
+  "HTTPS_PROXY",
+  "HTTP_PROXY",
+  "NO_PROXY",
+  "https_proxy",
+  "http_proxy",
+  "no_proxy",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "REQUESTS_CA_BUNDLE",
+  "CURL_CA_BUNDLE",
+  "PIP_CERT",
+  "GIT_SSL_CAINFO",
+];
+
+/** Where uv keeps what it has, asked before HOME moves, so that a run downloads nothing again. */
+const UV_FOLDERS = {
+  UV_CACHE_DIR: uvFolder("cache"),
+  UV_PYTHON_INSTALL_DIR: uvFolder("python"),
+};
+
+function uvFolder(kind: "cache" | "python"): string {
+  const { status, stdout, stderr } = spawnSync("uv", [kind, "dir"], { encoding: "utf8" });
+  if (status !== 0) throw new Error(`uv ${kind} dir: ${stderr}`);
+  return stdout.trim();
+}
 
 /** The URL the fake GitHub CLI gives every pull request. */
 export const PULL_REQUEST_URL = "https://example.com/acme/target/pull/7";
@@ -120,8 +153,15 @@ export class Target {
     this.remote = join(this.root, "remote.git");
     const gitConfig = join(this.root, "gitconfig");
     writeFileSync(gitConfig, "[user]\n\tname = Test\n\temail = test@example.com\n");
+    const home = join(this.root, "home");
+    mkdirSync(home);
+    const machine = { ...process.env };
+    for (const name of MACHINE_VARIABLES) delete machine[name];
     this.#env = {
-      ...process.env,
+      ...machine,
+      ...UV_FOLDERS,
+      HOME: home,
+      CLAUDE_CODE_OAUTH_TOKEN: TOKEN_FROM_ENV,
       GIT_CONFIG_GLOBAL: gitConfig,
       GIT_CONFIG_NOSYSTEM: "1",
       ASF_LOOP_SANDBOX: "off",
@@ -144,6 +184,15 @@ export class Target {
     this.git("add", ".");
     this.git("commit", "-q", "-m", "start");
     this.git("push", "-q", "-u", "origin", "develop");
+  }
+
+  /** Writes the file the command reads the token from when the environment holds none. */
+  writeTokenFile(content: string, mode = 0o600): void {
+    const file = join(this.root, "home", ".config", "asf-loop", "token");
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+    // Set apart from the write, which the umask would cut down.
+    chmodSync(file, mode);
   }
 
   /** The worktree a run of the item works in. */
@@ -292,6 +341,32 @@ export class Target {
     if (result.status !== 0) throw new Error(`${command} ${args.join(" ")}: ${result.stderr}`);
     return result.stdout;
   }
+}
+
+interface Refusal extends TargetOptions {
+  /** Prepares the target further; returns what differs in the environment of the run. */
+  readonly arrange?: (target: Target) => NodeJS.ProcessEnv | void;
+  /** What no message may repeat. */
+  readonly unsaid?: string;
+}
+
+/** A run that does not start: exit 2, the reason, and nothing changed. */
+export function refuses(name: string, refusal: Refusal, id: string, ...reasons: readonly RegExp[]): void {
+  test(`a run does not start ${name}`, (t) => {
+    // Arrange
+    const target = new Target(t, refusal);
+    const env = refusal.arrange?.(target) ?? {};
+    const before = target.state();
+
+    // Act
+    const { exitCode, output } = target.run([id, target.repo], env);
+
+    // Assert
+    assert.equal(exitCode, 2, output);
+    for (const reason of reasons) assert.match(output, reason);
+    if (refusal.unsaid !== undefined) assert.ok(!output.includes(refusal.unsaid), output);
+    assert.deepEqual(target.state(), before);
+  });
 }
 
 export function read(...path: string[]): string {

@@ -1,21 +1,33 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeCode, type Sandbox } from "@ai-hero/sandcastle";
 import { reason } from "./exec.ts";
 import type { Run } from "./start.ts";
+import { masked } from "./token.ts";
 
 export type Role = "tester" | "implementer";
 
 const PROMPTS = join(import.meta.dirname, "../prompts");
 const IDLE_TIMEOUT_SECONDS = 1200;
-/** What Claude Code signs in with. The command passes nothing else of its environment on. */
-const TOKENS = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"];
+
+/** The one place that says how Claude Code is started. */
+export function claudeAgent(tokens: Record<string, string>) {
+  return claudeCode("opus", { captureSessions: false, env: tokens });
+}
 
 /**
  * Lets an agent work until it is done and commits what it left uncommitted; returns what it said
- * with that. Throws when it asks a question or fails.
+ * with that. Throws when it asks a question or fails. No token is in what it returns; the reason it
+ * throws is masked where it is printed.
  */
-export async function runAgent(role: Role, run: Run, sandbox: Sandbox, logs: string): Promise<string> {
-  const text = await work(role, run, sandbox, logs).catch((error: unknown) => {
+export async function runAgent(
+  role: Role,
+  run: Run,
+  sandbox: Sandbox,
+  logs: string,
+  tokens: Record<string, string>,
+): Promise<string> {
+  const text = await work(role, run, sandbox, logs, tokens).catch((error: unknown) => {
     throw failure(role, reason(error));
   });
   const { kind, answer } = readAnswer(text) ?? {};
@@ -42,24 +54,30 @@ function readAnswer(text: string): { kind: "done" | "question"; answer: string }
   return { kind, answer: text.slice(start + open.length, end).trim() };
 }
 
-/** Everything the agent said. */
-async function work(role: Role, run: Run, sandbox: Sandbox, logs: string): Promise<string> {
-  const env = Object.fromEntries(
-    TOKENS.flatMap((name) => {
-      const value = process.env[name];
-      return value ? [[name, value]] : [];
-    }),
-  );
-  const { stdout } = await sandbox.run({
-    name: role,
-    agent: claudeCode("opus", { captureSessions: false, env }),
-    promptFile: join(PROMPTS, `${role}.md`),
-    promptArgs: { ITEM_ID: run.item.id, ITEM_FILE: run.item.file, GATE: run.gate },
-    // The variable is for the tests of this repository only.
-    idleTimeoutSeconds: Number(process.env["ASF_LOOP_IDLE_TIMEOUT"] ?? IDLE_TIMEOUT_SECONDS),
-    logging: { type: "file", path: join(logs, `${role}.log`), timestamps: true },
-  });
-  return stdout;
+/** Everything the agent said, and its log, both without the tokens. */
+async function work(
+  role: Role,
+  run: Run,
+  sandbox: Sandbox,
+  logs: string,
+  tokens: Record<string, string>,
+): Promise<string> {
+  const log = join(logs, `${role}.log`);
+  try {
+    const { stdout } = await sandbox.run({
+      name: role,
+      agent: claudeAgent(tokens),
+      promptFile: join(PROMPTS, `${role}.md`),
+      promptArgs: { ITEM_ID: run.item.id, ITEM_FILE: run.item.file, GATE: run.gate },
+      // The variable is for the tests of this repository only.
+      idleTimeoutSeconds: Number(process.env["ASF_LOOP_IDLE_TIMEOUT"] ?? IDLE_TIMEOUT_SECONDS),
+      logging: { type: "file", path: log, timestamps: true },
+    });
+    return masked(stdout, tokens);
+  } finally {
+    // Sandcastle writes the log itself, so it can only be cleaned once the agent has ended.
+    if (existsSync(log)) writeFileSync(log, masked(readFileSync(log, "utf8"), tokens));
+  }
 }
 
 /**

@@ -10,6 +10,7 @@ import { remove, removeIfEmpty } from "./files.ts";
 import { deliver } from "./pull-request.ts";
 import { sandboxProvider } from "./sandbox.ts";
 import { type Run, start } from "./start.ts";
+import { masked, readTokens } from "./token.ts";
 
 const EXIT_DELIVERED = 0;
 const EXIT_STOPPED = 1;
@@ -28,8 +29,11 @@ async function main(args: readonly string[]): Promise<number> {
   }
   let run: Run;
   let provider;
+  let tokens: Record<string, string>;
   try {
     provider = sandboxProvider();
+    // Before the start, so that a run without a token changes nothing.
+    tokens = readTokens();
     run = start(itemId, repoPath);
   } catch (error) {
     console.error(`not started: ${reason(error)}`);
@@ -40,11 +44,12 @@ async function main(args: readonly string[]): Promise<number> {
   const folder = join(`${run.worktree}.runs`, new Date().toISOString().replaceAll(/[:.]/g, "-"));
   let exitCode = EXIT_STOPPED;
   try {
-    const url = await buildAndDeliver(run, provider, folder);
+    const url = await buildAndDeliver(run, provider, tokens, folder);
     process.stdout.write(`${url}\n`);
     exitCode = EXIT_DELIVERED;
   } catch (error) {
-    console.error(`stopped: ${reason(error)}`);
+    // A reason can quote what an agent wrote or printed.
+    console.error(`stopped: ${masked(reason(error), tokens)}`);
   }
   if (existsSync(join(folder, "tester.log"))) {
     console.error(`logs: ${folder}`);
@@ -57,13 +62,18 @@ async function main(args: readonly string[]): Promise<number> {
 }
 
 /** Returns the link to the result. The folder keeps the logs, and after a refused delivery what is left to deliver. */
-async function buildAndDeliver(run: Run, provider: SandboxProvider, folder: string): Promise<string> {
+async function buildAndDeliver(
+  run: Run,
+  provider: SandboxProvider,
+  tokens: Record<string, string>,
+  folder: string,
+): Promise<string> {
   const cloneDir = join(folder, "clone");
   const bodyFile = join(folder, "body.md");
   let built;
   try {
     const clone = new DeliveryClone(run, cloneDir);
-    built = await build(run, clone, folder, provider);
+    built = await build(run, clone, folder, provider, tokens);
     writeFileSync(bodyFile, evidence(run, built, clone));
   } catch (error) {
     remove(cloneDir);

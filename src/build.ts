@@ -4,6 +4,7 @@ import type { DeliveryClone } from "./clone.ts";
 import { type GateResult, runGate } from "./gate.ts";
 import { openSandbox } from "./sandbox.ts";
 import type { Run } from "./start.ts";
+import { masked } from "./token.ts";
 
 /** Work the gate was green on. */
 export interface Built {
@@ -25,26 +26,28 @@ export async function build(
   clone: DeliveryClone,
   logs: string,
   provider: SandboxProvider,
+  tokens: Record<string, string>,
 ): Promise<Built> {
   const gate = (commit: string): Promise<GateResult> => runGate(run.gate, clone, commit, provider);
 
   // On the untouched base, so that a later red comes from the work.
-  requireGreen(await gate(run.base), "on the base");
+  requireGreen(await gate(run.base), "on the base", tokens);
   // One sandbox for both agents, opened before the first one starts: Sandcastle reads settings from
   // the worktree when it opens one.
   await using sandbox = await openSandbox(run.worktree, provider);
-  await runAgent("tester", run, sandbox, logs);
+  await runAgent("tester", run, sandbox, logs, tokens);
   const red = await gate(clone.fetchWork());
   if (red.exitCode === 0) throw new Error("the gate is not red after the tester");
-  const message = await runAgent("implementer", run, sandbox, logs);
+  const message = await runAgent("implementer", run, sandbox, logs, tokens);
   const commit = clone.fold(clone.fetchWork(), message);
   const green = await gate(commit);
-  requireGreen(green, "after the implementer");
+  requireGreen(green, "after the implementer", tokens);
   return { commit, message, red, green };
 }
 
-function requireGreen({ exitCode, output }: GateResult, when: string): void {
+function requireGreen({ exitCode, output }: GateResult, when: string, tokens: Record<string, string>): void {
   if (exitCode === 0) return;
-  process.stderr.write(output);
+  // The gate runs what the agents wrote, so it can print what they know.
+  process.stderr.write(masked(output, tokens));
   throw new Error(`the gate is red ${when} (exit code ${exitCode})`);
 }
