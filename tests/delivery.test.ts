@@ -298,7 +298,11 @@ test("the body names each CI file of the delivered commit, also one the run adde
   ];
   const target = new Target(t, {
     files: { "scripts/gate": gate(), ...Object.fromEntries(before.map((path) => [path, "on: push\n"])) },
-    agents: { implementer: { work: "echo hello > greeting.txt; echo 'steps: []' > pypeline.yaml" } },
+    agents: {
+      tester: {
+        work: "echo 'a greeting' > greeting.test; echo 'steps: []' > pypeline.yaml; git add .; git commit -q -m t",
+      },
+    },
   });
 
   // Act

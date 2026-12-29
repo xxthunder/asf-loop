@@ -8,6 +8,7 @@ import { evidence } from "./evidence.ts";
 import { reason } from "./exec.ts";
 import { remove, removeIfEmpty } from "./files.ts";
 import { deliver } from "./pull-request.ts";
+import { REVIEW_LOG } from "./review-log.ts";
 import { sandboxProvider } from "./sandbox.ts";
 import { type Run, start } from "./start.ts";
 import { masked, readTokens } from "./token.ts";
@@ -53,6 +54,8 @@ async function main(args: readonly string[]): Promise<number> {
   }
   if (existsSync(join(folder, "tester.log"))) {
     console.error(`logs: ${folder}`);
+    const reviewLog = join(folder, REVIEW_LOG);
+    if (existsSync(reviewLog)) console.error(`review log: ${reviewLog}`);
   } else {
     remove(folder);
     removeIfEmpty(dirname(folder));

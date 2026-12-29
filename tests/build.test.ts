@@ -168,8 +168,10 @@ stops("when the gate is green in the worktree only, thanks to a file git ignores
   reason: /^stopped: the gate is red after the implementer \(exit code 3\)$/m,
   ran: ["tester", "implementer"],
 });
-stops("when the implementer undoes everything, so that the files equal the base", {
-  agents: { implementer: { work: "git rm -q greeting.test; git commit -q -m 'undo the test'" } },
+stops("when neither agent changes a file, so that the files equal the base", {
+  // Red by a commit of the tester, so that the gate needs no file to turn red.
+  files: { "scripts/gate": gate("git log --format=%s | grep -qx 'test: red' && exit 3") },
+  agents: { tester: { work: "git commit -q --allow-empty -m 'test: red'" }, implementer: { work: "true" } },
   reason: /^stopped: there is nothing to deliver/m,
   ran: ["tester", "implementer"],
 });

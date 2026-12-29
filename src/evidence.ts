@@ -1,9 +1,9 @@
 import type { Built } from "./build.ts";
 import type { DeliveryClone } from "./clone.ts";
 import { git } from "./exec.ts";
+import { CI_FILES } from "./protection.ts";
 import type { Run } from "./start.ts";
-
-const CI_FILES = [".github/workflows/", ".gitea/workflows/", ".forgejo/workflows/", "Jenkinsfile", "pypeline.yaml"];
+import { quote } from "./text.ts";
 
 /** The evidence package: what changes, how it was tested and what is left, for a reader who did not follow the run. */
 export function evidence(run: Run, built: Built, clone: DeliveryClone): string {
@@ -36,11 +36,6 @@ ${quote(text.join("\n").trim() || subject)}
 
 ${openDoubts(built.doubts)}${openChecks(git(clone.dir, "ls-tree", "--name-only", built.commit, "--", ...CI_FILES))}
 `;
-}
-
-/** As a blockquote, so that no Markdown in an agent's text can swallow or imitate a section. */
-function quote(text: string): string {
-  return text.split(/\r\n?|\n/).map((line) => (line === "" ? ">" : `> ${line}`)).join("\n");
 }
 
 function itemLink({ item, originUrl, defaultBranch }: Run): string {

@@ -47,6 +47,8 @@ flowchart TB
     delivery["Delivery"]
     agent["Agent"]
     gate["Gate"]
+    protection["Protection"]
+    log["Review log"]
     clone["Delivery clone"]
     sandbox["Sandbox"]
     check["Sandbox check"]
@@ -59,7 +61,11 @@ flowchart TB
     build --> agent
     build --> gate
     build --> clone
+    build --> protection
+    build --> log
+    protection --> clone
     delivery --> clone
+    delivery --> protection
     gate --> clone
     gate --> sandbox
     build --> sandbox
@@ -79,7 +85,9 @@ delivery clone, and turns the outcome into messages and the exit code.
 | --- | --- | --- |
 | Start | `start.ts` | What has to hold in the target repository before a run starts: finds the default branch, reads item, gate and delivery, sets the item to In Progress, creates branch and worktree |
 | Build | `build.ts` | The order from the gate on the base to the gate on the finished commit, and the verdict on each gate |
-| Agent | `agent.ts`, `prompts/` | Starts Claude Code with the prompt of its role and the author's rules for building, reads the answer, commits what the agent left uncommitted, keeps its log |
+| Agent | `agent.ts`, `prompts/` | Starts Claude Code with the prompt of its role and the author's rules for building, reads the answer, commits what the agent left uncommitted, restores files in the worktree, keeps its log |
+| Protection | `protection.ts` | Which of the implementer's changes have to be undone, and which files are CI files |
+| Review log | `review-log.ts` | Writes down what came of each turn of the implementer |
 | Gate | `gate.ts` | Runs the gate of the target repository on a fresh checkout of exactly one commit |
 | Sandbox | `sandbox.ts`, `network.ts` | Sets up the sandbox and says which proxy and certificate settings go in |
 | Delivery clone | `clone.ts` | The script's own copy of the repository, which no sandbox sees: takes over the agents' commits, folds them into one, hands out checkouts for the gate |
@@ -88,7 +96,8 @@ delivery clone, and turns the outcome into messages and the exit code.
 
 The other files are helpers: `backlog.ts` reads and changes items through the plugin's `backlog.py`,
 `rules.ts` reads the lines in the rule file, `token.ts` finds the token for Claude and masks it in what
-the run shows or keeps, `exec.ts` runs programs, `files.ts` removes folders.
+the run shows or keeps, `exec.ts` runs programs, `files.ts` helps with files and folders,
+`text.ts` makes what an agent wrote safe to stand in a text of the script.
 
 [Sandcastle](https://github.com/mattpocock/sandcastle) starts the agents and provides the sandbox. The
 submodule brings two scripts of the plugin: `backlog.py` for the items, and `host.py`, which opens the
@@ -112,7 +121,9 @@ flowchart TD
     redGate -->|green| stopped
     redGate -->|red| implementer["Implementer makes them pass"]
     implementer -->|asks or fails| stopped
-    implementer --> fold["Fold tests and code into one commit"]
+    implementer --> undo["Undo its changes to protected files"]
+    undo -->|fails| stopped
+    undo --> fold["Fold tests and code into one commit"]
     fold -->|nothing to deliver| stopped
     fold --> lastGate{"Gate on that commit"}
     lastGate -->|red| stopped
@@ -134,8 +145,17 @@ flowchart TD
 - **Every agent gets the author's rules for building** (`prompts/rules.md`) as a part of its prompt, because
   the sandbox does not show it the author's own instructions. The rules of the target repository, and the
   way its code and tests are already written, come first where they differ.
-- **Only the prompt tells the implementer to leave the tests and the gate alone.** The script does not
-  undo such a change yet, so the review of the pull request has to look for it.
+- **The implementer's changes to protected files are undone** before the gate runs. Protected are every
+  file the tester changed, every file the gate command names by its path from the root of the repository,
+  and the CI files. The [README](../README.md#usage) names what this leaves open.
+  Each is again as the tester's commit has it, so one the implementer added is gone. When one side of a
+  rename is protected, both sides are undone. So is what stands in the way of a restored file, such as a
+  file in the place of its folder. Everything else the implementer did stays.
+- **What to undo is decided in the delivery clone**, from the commits alone. The files are restored in the
+  sandbox, because an agent can write to the worktree. Then the script fetches again and compares again:
+  when a protected file still differs, the run stops.
+- **The review log** gets an entry for the implementer's turn, also when it asks, fails or the run stops
+  for another reason: what was undone, what could not be undone, and the gate's verdict or why there is none.
 - **A gate has no time limit.** One that hangs keeps the run waiting.
 - **An agent ends** with an answer: it is done, or it asks a question. A question ends the run, because
   nobody is there to answer. So do an agent that fails, one that hangs, and one that ends without an
@@ -199,8 +219,10 @@ flowchart LR
 - **The delivery clone holds the address of `origin`**, and so does each checkout for the gate. An address
   with a password would therefore show it inside, so a run with one does not start.
 - **What an agent says is text.** The script quotes it in the pull request and never runs it.
-- **The token is masked** in the logs of the agents, in the messages of the run and in the output of a red
-  gate. An agent can read it, and nothing searches the files it commits.
+- **A path is text of an agent too.** The script passes it to git literally, and shows it with control
+  characters and line breaks spelled out.
+- **The token is masked** in the logs of the agents, in the review log, in the messages of the run and in the
+  output of a red gate. An agent can read it, and nothing searches the files it commits.
 
 ## Glossary
 

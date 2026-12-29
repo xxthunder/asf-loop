@@ -9,9 +9,9 @@ You describe the work in a Markdown file in `docs/backlog/`, with acceptance cri
 command with the ID of that item. You come back to a pull request that says what changed and how it was
 tested, or to the reason why the run stopped.
 
-**Status**: in progress. No agent reviews the work yet, nothing undoes a change the second agent makes to
-the tests, and a gate that is still red after that agent ends the run. So read the pull request with
-care. What comes next is in the [backlog](docs/backlog/README.md).
+**Status**: in progress. No agent reviews the work yet, and a gate that is still red after the second
+agent ends the run. So read the pull request with care. What comes next is in the
+[backlog](docs/backlog/README.md).
 
 | Document | Answers |
 | --- | --- |
@@ -142,7 +142,8 @@ A run goes through these steps:
 1. It checks the item, sets it to In Progress on the default branch, and runs the gate, which has to
    be green.
 2. The tester writes the failing tests. The gate has to be red now.
-3. The implementer makes them pass. The gate has to be green.
+3. The implementer makes them pass. The command undoes what it changed in the tester's files, the gate
+   script and the CI files. Then the gate has to be green.
 4. Tests and code become one commit, which is pushed and gets a pull request. Its body says what
    changes, how it was tested and what is left.
 
@@ -160,11 +161,12 @@ work gets the branch `feature/<item-id>-<slug>` and the worktree
 | 2 | The run did not start. The message says what is missing or in the way; nothing was changed |
 
 Branch and worktree stay after every run that started; remove them before the next run of the same
-item. The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and the command
-says where. After a refused push or pull request, that folder also holds what is left to deliver, and
-the message gives the command for it.
+item. The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and so does the
+review log, `review-log.md`, which says what was undone and what the gate said. The command
+says where they are. After a refused push or pull request, that folder also holds what is left to
+deliver, and the message gives the command for it.
 
-Three limits:
+Some limits:
 
 - Of the repository's own git configuration, the delivery uses only the URL of `origin` and your name
   and email. Settings there such as `core.sshCommand`, `credential.helper` or `remote.origin.pushurl` do not
@@ -173,6 +175,18 @@ Three limits:
 - A run stops when the work changes `.sandcastle/.env`: Sandcastle fills the variables named there from
   your environment, which could let your tokens into the sandbox. A file that is already on the default
   branch counts, so look at what it names.
+- The implementer can still change some tests and checks, so look for such a change in the pull request.
+  Of the gate, only a file is protected that its command names by the path from the root of the repository.
+  Not protected are:
+  - older tests the tester did not touch
+  - the files that the gate script calls
+  - what is behind a command such as `npm test` or `make`: `package.json`, the `Makefile`
+  - a script the command names after a `cd`, through a variable or with a space in its path
+  - the target of a symbolic link
+
+  A `.gitattributes` the implementer changes can also alter how a protected file reads in the checkout.
+- A run cannot build an item for which the implementer has to change the gate script or a CI file: the
+  command undoes that change.
 
 A repository says in its `AGENTS.md`, or in its `CLAUDE.md` where it has no `AGENTS.md`, what the
 command cannot know:

@@ -41,6 +41,11 @@ _Avoid_: release, deployment, landing
 What changes, how it was tested and what is left, for a reader who did not follow the run.
 _Avoid_: report, summary
 
+**Review log**:
+What came of the implementer's work in a run, for the author: which changes were undone, and what the gate
+said or why the run stopped before. It is not part of the evidence package.
+_Avoid_: protocol, history
+
 ## The agents
 
 **Tester**:
@@ -50,6 +55,11 @@ _Avoid_: test agent, QA
 **Implementer**:
 The agent that makes the tester's tests pass.
 _Avoid_: coder, developer, builder
+
+**Protected file**:
+A file the implementer may not change: one the tester changed, one the gate command names by its path
+from the root of the repository, or a CI file.
+_Avoid_: locked file, frozen file
 
 **Doubt**:
 Something the implementer is not sure about although its work is done, such as an assumption or a missing

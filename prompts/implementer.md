@@ -20,8 +20,10 @@ pass.
    commits, so a file that git ignores does not count.
 4. Commit your work on the branch you started on, and end on that branch.
 
-Leave the tests, the gate and the CI files as they are, and push nothing. Leave the status of the item
-as it is: closing it is up to the author.
+Leave the tests, the gate and the CI files as they are, and push nothing. The script undoes a change to a
+file of the tester, the gate script or a CI file before the gate runs again. A rename that takes such a
+file away or puts one in its place is undone as a whole. Leave the status of the item as it is: closing
+it is up to the author.
 
 {{RULES}}
 
