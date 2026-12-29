@@ -155,7 +155,7 @@ One seam, agreed with the author on 2026-12-28: **the command itself**. A test b
 
 ### Known limits
 
-- The script runs on Linux and WSL2 with Bubblewrap. [ASFL-001g](asfl-001g.md) adds macOS with Seatbelt.
+- The script runs on Linux and WSL2 with Bubblewrap. [ASFL-001j](asfl-001j.md) adds macOS with Seatbelt.
 - The network is open in the Bubblewrap sandbox: an agent reaches the internet and the local network. This is acceptable while the author picks each item. It has to be closed before runs start unattended.
 - The token for Claude has to be in the sandbox, so an agent can read it.
 - The worktree and the repository's git directory are writable from the sandbox. A git command outside would run hooks and settings from there, which is why a criterion rules that out. A separate clone for the push, with hooks off, is one way. A repository's own commit hooks, such as a check of the message, can still run where the fold happens inside the sandbox.
