@@ -70,6 +70,7 @@ The rebase had no conflict.
 | Where | What ran | Result |
 | --- | --- | --- |
 | Locally, after the rebase | `scripts/gate`: typecheck and 242 tests, 66 of them new | green, none skipped |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52581770768), the tests in the real sandbox included | green, 242 tests, none skipped |
 | Locally, in the real sandbox with Claude | eight runs of the command on throwaway repositories with a rubric of their own; the last three with the final code | see below |
 | Review by independent agents | one round for the single review, one for the whole change | 4 important and 13 minor findings. All were fixed, but for one minor finding that stands under Open. The last fixes had no second review by an independent agent |
 
