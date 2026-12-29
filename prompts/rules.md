@@ -6,8 +6,11 @@ repository, and the way its code and tests are already written, come first where
 ### Design
 
 - Build the simplest design that does the job (KISS), and only what the item needs now (YAGNI).
-- Keep each fact and each piece of logic in one place, and derive the rest from it (DRY).
-- Give each part one responsibility, and let it depend on interfaces rather than on details (SOLID).
+- Keep each fact and each piece of logic in one place, and derive the rest from it (DRY). Code that only
+  looks alike but changes for different reasons stays apart.
+- Give each part one reason to change, and keep its interface small. Let a new case be added without
+  rewriting the old ones, and let every variant keep the promises of what it stands in for. Add an
+  interface only where something needs it now (SOLID).
 - Before you build something, look for what exists: in the repository, in the platform, in the libraries it
   uses. Build only what is missing.
 
