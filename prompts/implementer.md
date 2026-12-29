@@ -57,3 +57,12 @@ End your last message with exactly one of these, on a new line:
   request.
 - When you have to ask: `<question>` your question, with what the author needs to decide it
   `</question>`
+
+When you are done but have doubts, put all of them into one block on a new line, `<doubts>` your doubts
+`</doubts>`, and begin `<done>` on the line after it. Write nothing between the two blocks and nothing
+after them: a doubt elsewhere is lost. The author reads the block in the pull request. Leave it out when
+you have no doubts. Doubts are:
+
+- An assumption you made, or a risk you see.
+- An acceptance criterion or another case that no test covers. Report the missing test instead of writing it.
+- A warning of the gate that your change did not cause. Report it instead of fixing it.

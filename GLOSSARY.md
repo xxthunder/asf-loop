@@ -50,3 +50,8 @@ _Avoid_: test agent, QA
 **Implementer**:
 The agent that makes the tester's tests pass.
 _Avoid_: coder, developer, builder
+
+**Doubt**:
+Something the implementer is not sure about although its work is done, such as an assumption or a missing
+test. A question ends the run; a doubt does not.
+_Avoid_: concern, caveat

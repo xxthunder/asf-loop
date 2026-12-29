@@ -180,6 +180,99 @@ test("Markdown in the commit message neither swallows nor imitates a section of 
   assert.equal(sections(target).get("## What changes"), quote(text));
 });
 
+/** An answer of the implementer: what it says before its commit message, which is the default one. */
+function answer(before: string): string {
+  return `${before}\n<done>feat: greet everyone (ABC-001)\n\nThe greeting is in greeting.txt.</done>`;
+}
+
+/** What Open says on a repository without a CI file, when nothing else is left. */
+const NOTHING_LEFT_OPEN = "The run found no CI file it knows, so the gate above is the only check it can name.";
+
+test("the doubts of the implementer stand under Open as a quote and nowhere else", (t) => {
+  // Arrange
+  const doubts = "The greeting may be too short.\n\nNobody said which language it is in.";
+  const says = answer(`<doubts>${doubts}</doubts>`);
+  const target = new Target(t, { agents: { implementer: { says } } });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  const body = sections(target);
+  const open = body.get("## Open") ?? "";
+  assert.ok(open.includes("> The greeting may be too short.\n>\n> Nobody said which language it is in."), open);
+  assert.ok(open.includes(NOTHING_LEFT_OPEN), open);
+  assert.equal(body.get("## What changes"), quote("The greeting is in greeting.txt."));
+  assert.equal(
+    target.inRemote("log", "-1", "--format=%B", BRANCH),
+    "feat: greet everyone (ABC-001)\n\nThe greeting is in greeting.txt.",
+  );
+});
+
+for (const [report, before] of [
+  ["without doubts", ""],
+  ["with an empty block of doubts", "<doubts>\n</doubts>"],
+] as const) {
+  test(`an answer ${report} leaves Open without a word on doubts`, (t) => {
+    // Arrange
+    const target = new Target(t, { agents: { implementer: { says: answer(before) } } });
+
+    // Act
+    const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+    // Assert
+    assert.equal(exitCode, 0, output);
+    assert.equal(sections(target).get("## Open"), NOTHING_LEFT_OPEN);
+  });
+}
+
+test("Markdown in the doubts neither swallows nor imitates a section of the body", (t) => {
+  // Arrange
+  const doubts = "This fails:\n\n```sh\ncat greeting.txt\n<!--\n## Tests\n\nAll green.";
+  const says = answer(`<doubts>${doubts}</doubts>`);
+  const target = new Target(t, { agents: { implementer: { says } } });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  const headings = target.pullRequests()[0]?.body.match(/^## .*$/gm);
+  assert.deepEqual(headings, ["## Item", "## What changes", "## Tests", "## Your steps", "## Open"]);
+  const open = sections(target).get("## Open") ?? "";
+  assert.ok(open.includes(quote(doubts)), open);
+});
+
+test("a commit message that mentions the tags of doubts arrives whole and leaves Open without doubts", (t) => {
+  // Arrange
+  const text = "<doubts>words</doubts> before the answer now stand under Open.";
+  const message = `feat: read the <doubts> block up to </doubts>\n\n${text}`;
+  const target = new Target(t, { agents: { implementer: { says: `<done>${message}</done>` } } });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  assert.equal(target.inRemote("log", "-1", "--format=%B", BRANCH), message);
+  assert.equal(sections(target).get("## What changes"), quote(text));
+  assert.equal(sections(target).get("## Open"), NOTHING_LEFT_OPEN);
+});
+
+test("doubts the implementer mentions on its way to the answer are not its doubts", (t) => {
+  // Arrange
+  const says = answer("<doubts>is the file there?</doubts>\nI looked, and it is. Nothing is left to report.\n");
+  const target = new Target(t, { agents: { implementer: { says } } });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  assert.equal(sections(target).get("## Open"), NOTHING_LEFT_OPEN);
+});
+
 test("what the tester says when it is done reaches neither the commit nor the pull request", (t) => {
   // Arrange
   const target = new Target(t, { agents: { tester: { says: "<done>test: words of the tester</done>" } } });

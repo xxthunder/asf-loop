@@ -34,7 +34,7 @@ ${quote(text.join("\n").trim() || subject)}
 
 ## Open
 
-${openChecks(git(clone.dir, "ls-tree", "--name-only", built.commit, "--", ...CI_FILES))}
+${openDoubts(built.doubts)}${openChecks(git(clone.dir, "ls-tree", "--name-only", built.commit, "--", ...CI_FILES))}
 `;
 }
 
@@ -47,6 +47,10 @@ function itemLink({ item, originUrl, defaultBranch }: Run): string {
   const repository = /^(?:https:\/\/|ssh:\/\/|)(?:[^@/]+@)?github\.com[:/](.+?)(?:\.git)?\/?$/.exec(originUrl)?.[1];
   if (repository === undefined) return `\`${item.file}\``;
   return `[${item.file}](https://github.com/${repository}/blob/${defaultBranch}/${item.file})`;
+}
+
+function openDoubts(doubts: string): string {
+  return doubts === "" ? "" : `The implementer reports these doubts:\n\n${quote(doubts)}\n\n`;
 }
 
 function openChecks(ciFiles: string): string {

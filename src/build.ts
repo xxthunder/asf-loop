@@ -11,6 +11,8 @@ export interface Built {
   /** Tests and code as one commit on top of the base. */
   readonly commit: string;
   readonly message: string;
+  /** What the implementer is not sure about; empty when there is nothing. */
+  readonly doubts: string;
   /** The gate after the tester. */
   readonly red: GateResult;
   /** The gate on the commit. */
@@ -38,11 +40,11 @@ export async function build(
   await runAgent("tester", run, sandbox, logs, tokens);
   const red = await gate(clone.fetchWork());
   if (red.exitCode === 0) throw new Error("the gate is not red after the tester");
-  const message = await runAgent("implementer", run, sandbox, logs, tokens);
+  const { answer: message, doubts } = await runAgent("implementer", run, sandbox, logs, tokens);
   const commit = clone.fold(clone.fetchWork(), message);
   const green = await gate(commit);
   requireGreen(green, "after the implementer", tokens);
-  return { commit, message, red, green };
+  return { commit, message, doubts, red, green };
 }
 
 function requireGreen({ exitCode, output }: GateResult, when: string, tokens: Record<string, string>): void {

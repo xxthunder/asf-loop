@@ -15,6 +15,6 @@ These ideas come from other projects. They are written here mostly in our own wo
 | Source | Version | Licence | Taken over |
 | --- | --- | --- | --- |
 | [superpowers](https://github.com/obra/superpowers), `skills/test-driven-development/writing-good-tests.md` | 7.0.2 | MIT, Copyright (c) 2025 Jesse Vincent | `tester.md`: a test names the change that makes it fail, and that change is a bug, not a decision; expected values do not come from the code under test |
-| [superpowers](https://github.com/obra/superpowers), `skills/subagent-driven-development/implementer-prompt.md` | 7.0.2 | MIT, Copyright (c) 2025 Jesse Vincent | `implementer.md`: the look at one's own work before the answer; asking rather than delivering bad work |
+| [superpowers](https://github.com/obra/superpowers), `skills/subagent-driven-development/implementer-prompt.md` | 7.0.2 | MIT, Copyright (c) 2025 Jesse Vincent | `implementer.md`: the look at one's own work before the answer; asking rather than delivering bad work; reporting doubts about finished work |
 | [mattpocock-skills](https://github.com/mattpocock/skills), `skills/engineering/tdd/tests.md` | 1.3.1 | MIT, Copyright (c) 2026 Matt Pocock | `tester.md`: behaviour through the public interface; expected values worked out by hand |
 | [mattpocock-skills](https://github.com/mattpocock/skills), `skills/engineering/tdd/mocking.md` | 1.3.1 | MIT, Copyright (c) 2026 Matt Pocock | `tester.md`: replace only what lies outside the system |

@@ -122,6 +122,19 @@ test("a token an implementer repeats is masked in everything the run leaves behi
   assertMasked(target.inRemote("log", "-1", "--format=%B", BRANCH), TOKEN_FROM_ENV);
 });
 
+test("a token an implementer repeats in its doubts is masked in the body of the pull request", (t) => {
+  // Arrange
+  const says = `<doubts>Is ${TOKEN_FROM_ENV} the greeting?</doubts>\n<done>feat: greet everyone</done>`;
+  const target = new Target(t, { agents: { implementer: { says } } });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  assertMasked(target.pullRequests()[0]?.body ?? "", TOKEN_FROM_ENV);
+});
+
 test("a token a tester puts into its question is masked in the message and the log", (t) => {
   // Arrange
   const says = `<question>Is ${TOKEN_FROM_ENV} the greeting?</question>`;

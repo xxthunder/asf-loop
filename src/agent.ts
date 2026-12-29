@@ -7,6 +7,13 @@ import { masked } from "./token.ts";
 
 export type Role = "tester" | "implementer";
 
+/** What an agent says when it ends. */
+export interface Answer {
+  readonly answer: string;
+  /** What it is not sure about; empty when there is nothing. */
+  readonly doubts: string;
+}
+
 const PROMPTS = join(import.meta.dirname, "../prompts");
 const IDLE_TIMEOUT_SECONDS = 1200;
 
@@ -26,32 +33,42 @@ export async function runAgent(
   sandbox: Sandbox,
   logs: string,
   tokens: Record<string, string>,
-): Promise<string> {
+): Promise<Answer> {
   const text = await work(role, run, sandbox, logs, tokens).catch((error: unknown) => {
     throw failure(role, reason(error));
   });
-  const { kind, answer } = readAnswer(text) ?? {};
-  if (answer === undefined) throw failure(role, "it ended without an answer");
+  const said = readAnswer(text);
+  if (said === undefined) throw failure(role, "it ended without an answer");
+  const { kind, answer, doubts } = said;
   if (kind === "question") throw new Error(`the ${role} asks: ${answer}`);
   if (role === "implementer" && answer === "") throw failure(role, "it gave no commit message");
   await commitLeftovers(role, run, sandbox);
-  return answer;
+  return { answer, doubts };
 }
 
-/** The last answer in the text, which can itself mention the tags. */
-function readAnswer(text: string): { kind: "done" | "question"; answer: string } | undefined {
+/** The last answer in the text, and the doubts that stand directly before it. */
+function readAnswer(text: string): (Answer & { readonly kind: "done" | "question" }) | undefined {
   const kind = text.lastIndexOf("</done>") > text.lastIndexOf("</question>") ? "done" : "question";
-  const open = `<${kind}>`;
-  const close = `</${kind}>`;
+  const block = lastBlock(text, kind);
+  if (block === undefined) return undefined;
+  const before = text.slice(0, block.start).trimEnd();
+  const doubts = before.endsWith("</doubts>") ? lastBlock(before, "doubts")?.content : undefined;
+  return { kind, answer: block.content, doubts: doubts ?? "" };
+}
+
+/** The last block of this tag in the text. Its content can itself mention the tag. */
+function lastBlock(text: string, tag: string): { start: number; content: string } | undefined {
+  const open = `<${tag}>`;
+  const close = `</${tag}>`;
   const end = text.lastIndexOf(close);
   const lastOpen = end < 0 ? -1 : text.lastIndexOf(open, end);
   if (lastOpen < 0) return undefined;
-  // Everything after the answer before this one. A tag that begins a line opens the answer rather
+  // Everything after the block before this one. A tag that begins a line opens the block rather
   // than one the agent mentions on its way there; without such a tag it is the first one.
   const previous = text.lastIndexOf(close, lastOpen);
   const lineStart = text.lastIndexOf(`\n${open}`, lastOpen);
   const start = lineStart > previous ? lineStart + 1 : text.indexOf(open, previous + 1);
-  return { kind, answer: text.slice(start + open.length, end).trim() };
+  return { start, content: text.slice(start + open.length, end).trim() };
 }
 
 /** Everything the agent said, and its log, both without the tokens. */

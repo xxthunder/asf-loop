@@ -140,6 +140,8 @@ flowchart TD
 - **An agent ends** with an answer: it is done, or it asks a question. A question ends the run, because
   nobody is there to answer. So do an agent that fails, one that hangs, and one that ends without an
   answer.
+- **The implementer can report doubts** directly before its answer. They do not stop the run: they stand
+  under Open in the evidence package, for the author to judge.
 - **A change to `.sandcastle/.env`** also stops the run, after either agent.
 
 The [README](../README.md#usage) says what a run leaves behind and what the exit codes mean.
