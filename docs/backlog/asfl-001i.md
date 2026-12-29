@@ -49,3 +49,44 @@ Settled during the build on 2026-12-29, for the author to confirm in the UAT:
 - Tester: `writing-good-tests.md` in the skill `test-driven-development` of `superpowers` 7.0.2, and `tests.md` and `mocking.md` in the skill `tdd` of `mattpocock-skills` 1.3.1. Both are MIT.
 - Implementer: the self-review and the part on giving up in `implementer-prompt.md` of `superpowers` 7.0.2.
 - The rules are the general ones of the author's global instructions. They stand here a second time, because the sandbox does not see those.
+
+## Evidence
+
+### Item
+
+ASFL-001i: [Every agent knows the author's rules for building](asfl-001i.md)
+
+### What changes
+
+Every agent of a run now gets [the author's rules for building](../../prompts/rules.md) as a part of its prompt. The rules of the target repository, and the way its code and tests are already written, come first where they differ.
+
+The [tester's prompt](../../prompts/tester.md) says what makes a test good. The [implementer's prompt](../../prompts/implementer.md) asks for a look at its own work before it answers, and to ask rather than to deliver bad work. The implementer can also report doubts with its answer. The script shows them as a quote under Open in the evidence package.
+
+The [README of the prompts](../../prompts/README.md) names what is borrowed, with version and licence.
+
+The rebase had no conflict.
+
+### Tests
+
+| Where | What ran | Result |
+| --- | --- | --- |
+| Locally, after the rebase | `scripts/gate`: typecheck and 134 tests, 8 of them new | green, none skipped |
+| Locally, in the real sandbox with Claude | three runs of the command on a throwaway repository, the last one with the final prompts | each time red after the tester, green after the implementer, then `stopped: the pull request was refused`, as expected with a folder as the remote |
+| Review by independent agents | one round for each of the two parts, one for the whole change, one for the fixes | 1 important and 19 minor findings, all settled |
+
+The throwaway repository has a gate that prints a warning, and an item that leaves some cases open. In each of the three runs the implementer reported the warning and the open cases as doubts, and they stood under Open. The tests of the runs follow the rules: one use case each, `Arrange`, `Act` and `Assert` marked, one Act.
+
+No test checks the wording of the prompts: only a run with Claude shows what it does.
+
+### Your steps
+
+1. Read [the rules](../../prompts/rules.md): are they yours, and is one missing?
+2. Confirm the three points under [Scope decisions](#scope-decisions).
+3. Try a run on a repository of your choice, if the three runs above are not enough for you.
+4. Tick the criteria and close the item.
+
+### Open
+
+- A doubt outside its one block directly before the answer is only in the log of the agent. The prompt says so to the implementer. No follow-up item.
+- The tester cannot report doubts. The item asks for them from the implementer only. No follow-up item.
+- The runs were on a small JavaScript repository only. The first real item is [XAS-115](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-115.md), a criterion of [ASFL-001](asfl-001.md).
