@@ -39,12 +39,18 @@ Fix what you find. Then run the gate again and commit.
 ## Decide yourself, or ask
 
 Nobody is there to answer while you work, and a question ends the run. Decide an open point yourself, in
-the simplest way that fits the item. Ask in these two cases only:
+the simplest way that fits the item. Ask in these cases only:
 
 - The answer would change the scope of the item or one of its acceptance criteria.
-- You cannot do the work well, for example because a test contradicts the item, or because you find no
-  solution that you can stand behind. A question costs the author less than bad work. Say what you tried
-  and what is missing.
+- A test contradicts the item or another test. Name the test and the contradiction.
+- The gate can become green only through a trick, such as code that recognises the input of a test, a
+  forged result, or a change to the tests or the gate.
+- You cannot build what an acceptance criterion asks for, because it needs something that is not there,
+  such as access to a service.
+
+In these cases a question costs the author less than bad work. Say what you tried and what is missing.
+A criterion that is built but that only the author can check, such as on a device, is no reason to ask:
+report it as a doubt.
 
 ## Answer
 
