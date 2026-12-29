@@ -1,0 +1,43 @@
+---
+status: Open
+priority: Medium
+component: "the prompts"
+blocked_by: [ASFL-001b]
+---
+
+# [ASFL-001i] Every agent knows the author's rules for building
+
+## Summary
+
+As the author, I want every agent of a run to know my rules for building, so that its work does not fall behind what my agents deliver today.
+
+## Description
+
+The home in the sandbox is empty, so an agent knows the rules of the target repository but not the author's own. The prompts also lack what the skill `closed-loop` got from `superpowers`: a look at one's own work before handing it over, a way to say that something is doubtful, and what makes a test good.
+
+One file, `prompts/rules.md`, holds the rules for building, and every agent gets it. The rules of the target repository come first where the two differ.
+
+| Topic | Rules |
+| --- | --- |
+| Design | KISS, DRY, YAGNI, SOLID; one source of truth; look for something that exists before building |
+| Tests | TDD; each test for one use case, named after the behaviour a caller sees; `Arrange`, `Act` and `Assert` marked, one Act per test |
+| Checks | read the whole output of a test, lint or build run; every warning is a finding |
+| Text | code, comments and messages in English; no em-dash; a rule for an agent says what to do |
+| Documents | they stay true to the change; nothing private in a public repository |
+
+The author's other instructions, such as those on conversations, machines and the backlog, stay out: an agent in a run has no use for them.
+
+## Acceptance criteria
+
+- [ ] Each agent's task contains `prompts/rules.md` with the rules above, and says that the repository's own rules come first; a test shows that every agent gets it
+- [ ] The tester's prompt says what makes a test good: it names the change that would make it fail, checks behaviour through the public interface, takes expected values from an independent source, and replaces only what lies outside the system
+- [ ] The implementer's prompt asks for a look at its own work before it answers: complete, nothing extra, clear names, clean output
+- [ ] The implementer's prompt says to ask rather than to deliver bad work, and lets it report doubts with its answer. Until there is a reviewer, the doubts stand under Open in the evidence package
+- [ ] What is taken from `superpowers` and from Matt Pocock's skills is named with version and licence
+- [ ] A real run on a throwaway repository has gone through with the new prompts
+
+## Technical notes
+
+- Tester: `writing-good-tests.md` in the skill `test-driven-development` of `superpowers` 7.0.2, and `tests.md` and `mocking.md` in the skill `tdd` of `mattpocock-skills` 1.3.2. Both are MIT.
+- Implementer: the self-review and the part on giving up in `implementer-prompt.md` of `superpowers` 7.0.2.
+- The rules are the general ones of the author's global instructions. They stand here a second time, because the sandbox does not see those.

@@ -18,27 +18,42 @@ This item moves the loop into a script on top of [Sandcastle](https://github.com
 
 ### The run
 
-The command gets the ID of an item and the repository it belongs to.
+The command gets the ID of a story and the repository it belongs to. Three words matter here:
+
+- An **epic** is too big for one run. It consists of stories and is never built itself.
+- A **story** is built and delivered as a whole by one run, and accepted by the author with one UAT.
+- A **task** is a step inside a story, with tests of its own. It is not an item and is not delivered alone. The chapter `## Tasks` of the story lists them in the order they are built; a story without that chapter is one task.
+
+The run of a story is the **story loop**. Inside it, each task goes through the **task loop**.
 
 1. **Check**: the item exists and is Open or In Progress, it is not an epic, and the repository names its gate. Otherwise the run does not start and changes nothing.
 2. **Pull**: an Open item is set to In Progress, committed and pushed to the default branch.
 3. **Base**: a new branch and worktree from the default branch. The gate runs once in the sandbox and must be green, so that a later red comes from the work.
-4. **Tests**: the tester writes the failing tests from the item, without an implementation in sight. The gate must now be red.
-5. **Code**: the implementer makes the tests pass. The script then undoes every change it made to the tester's files, the gate script and the CI files.
-6. **Review**: the reviewer reads the diff against the item, the repository's rules and its rubric. The implementer fixes the findings, in at most two rounds. Findings still open after that go into the evidence package.
-7. **Gate**: the script runs the gate in the sandbox and reads its exit code. Red sends the output back to the implementer, for at most two fix rounds.
-8. **Deliver**: the script folds the work into one commit, code and tests together, and delivers it with the evidence package.
+4. **Task loop**, for each task in its order:
+   1. **Tests**: the tester writes the failing tests of the task, without an implementation in sight. The task gate must now be red.
+   2. **Code**: the implementer makes the tests pass. The script then undoes every change it made to the tester's files, the gate script and the CI files. The task gate must be green; red sends its output back to the implementer, for at most two fix rounds.
+   3. **Review**: the reviewer reads the change of this task. The implementer fixes the findings, in at most two rounds.
+5. **Final review**: a reviewer reads the whole change against the story, the repository's rules and its rubric, with at most two rounds of fixes. Findings still open after that go into the evidence package.
+6. **Gate**: the script runs the full gate in the sandbox and reads its exit code. Red sends the output back to the implementer, for at most two fix rounds.
+7. **Deliver**: the script folds the work into one commit, code and tests together, and delivers it with the evidence package.
 
 ### What the repository says
 
-The script reads two lines from the target repository's `AGENTS.md`, or its `CLAUDE.md` where it has no `AGENTS.md`, as the default branch has them:
+The script reads these lines from the target repository's `AGENTS.md`, or its `CLAUDE.md` where it has no `AGENTS.md`, as the default branch has them:
 
 | Section | Line | Without it |
 | --- | --- | --- |
 | `Closed loop` | ``- **Gate**: `<command>` `` | an executable `scripts/gate`; without that, the run does not start |
+| `Closed loop` | ``- **Task gate**: `<command>` `` | the gate |
 | `Integration` | ``- **Delivery**: `pull-request` `` or `` `fast-forward` `` | `pull-request` |
 
 The value is the first text in backticks after the colon; an explanation may follow it. A value the script does not know keeps the run from starting. No agent interprets the prose around these lines.
+
+### The two gates
+
+The **gate** runs on the base and on exactly what is delivered; only that last run decides. The **task gate** is feedback on the way. A repository names one when its gate is too slow for every task, for example to leave out its integration tests.
+
+When the task gate stays green after the tester, the full gate runs too. If that is red, the new test is one the task gate does not run, and the full gate counts for the rest of this task. If it is green as well, the test shows nothing new, and the run stops.
 
 ### Delivery
 
@@ -55,15 +70,15 @@ An implementer that holds a test to be wrong says so instead of changing it. A f
 
 The run stops, and delivers nothing, when:
 
-- the gate is red on the base, or not red after the tester;
-- the gate is still red after two fix rounds;
+- the gate is red on the base, or both gates are green after a tester;
+- the gate of a task or of the story is still red after two fix rounds;
 - a dispute is still open after two exchanges;
 - an agent reports a question that would change the item's scope or an acceptance criterion;
 - an agent fails, hangs or hits a usage limit;
 - a conflict of the rebase raises a question of scope;
 - the delivery fails, for example on a refused push. The stop then gives the command that is left to run.
 
-A stop names its reason. Branch and worktree stay as they are, and the item stays In Progress.
+A stop delivers nothing, the finished tasks included. It names its reason. Branch and worktree stay as they are, and the item stays In Progress.
 
 ### User stories
 
@@ -82,7 +97,8 @@ A stop names its reason. Branch and worktree stay as they are, and the item stay
 - [ ] One command with an item's ID and its repository runs the steps above in that order. It exits 0 with the link to the pull request or to the commit on the default branch, 1 at a stop with its reason, and 2 when the run could not start
 - [ ] A run that cannot start leaves the item, the branches and the remote unchanged and says what is missing
 - [ ] The item is In Progress on the remote's default branch before the first agent starts; an item already In Progress is accepted
-- [ ] The gate and the delivery are the ones the repository names; tests cover a named gate, `scripts/gate`, no gate, each delivery, no delivery line and an unknown one
+- [ ] A story with the chapter `## Tasks` is built task by task in its order, each through the task loop, and ends with a review of the whole change
+- [ ] The gate, the task gate and the delivery are the ones the repository names; tests cover a named gate, `scripts/gate`, no gate, a named task gate and none, each delivery, no delivery line and an unknown one
 - [ ] Nothing is delivered unless the gate's last run exited 0 on the content that is pushed, whatever the agents reported
 - [ ] A change the implementer makes to a file of the tester, the gate script or a CI file is undone before the gate runs
 - [ ] The run stops at each condition listed under Stops, with branch and worktree in place; tests cover each of them
@@ -93,15 +109,15 @@ A stop names its reason. Branch and worktree stay as they are, and the item stay
 - [ ] In the real sandbox, an agent can neither read the author's SSH and forge credentials nor reach the ssh agent, and a push from inside it fails
 - [ ] Nothing an agent can write is executed outside the sandbox: a git hook or git configuration planted by an agent has no effect when the script commits, folds and pushes; a test covers it
 - [ ] This repository has a `scripts/gate` of its own, and its CI runs the same checks on a pull request
-- [ ] The run has taken [XAS-115](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-115.md) to an open pull request, and one item of a repository with `fast-forward` onto its default branch
+- [ ] The run has taken [XAS-115](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-115.md) to an open pull request, and one item of a repository with `fast-forward` onto its default branch. For XAS-115, the review findings, the fix rounds and the author's UAT are compared with the last runs of the skill `closed-loop`, and the result stands in this item
 
 ## Scope decisions
 
 Decided by the author on 2026-12-28:
 
-- **The script replaces the skill `closed-loop`**, it does not start it inside the sandbox. The skill stays until the last acceptance criterion holds.
+- **The script replaces the skill `closed-loop`**, it does not start it inside the sandbox. The skill stays until the last acceptance criterion holds and the author is content with the result.
 - **The rules of the loop are taken over**: tester and implementer apart, protected tests, a review, the end on the gate, at most two fix rounds, the evidence package.
-- **No planning step.** The item is the plan. It is small enough for one run, and names where it is tested. An item that is too big is cut before.
+- **No planning step in the script.** The story and its tasks are the plan. They are cut before the run and approved by the author, and the story names where it is tested.
 - **A repository of its own**, not the plugin: every change there needs a version, a release and an update on each machine, and Sandcastle is TypeScript.
 - **One prompt file per agent**, in this repository. No setting maps roles to skills, and no plugins are installed in the sandbox.
 - **The repository decides how a change is delivered**, by pull request or by a fast-forward onto its default branch. The loop has no way of its own.
@@ -110,6 +126,15 @@ Decided by the author on 2026-12-28:
 - **Started by an assistant on the author's word**, with the item's ID. The assistant starts the command and reports; it decides nothing.
 - Not included, planned for later: choosing the next Ready item and running several ([XAS-113a](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-113a.md), [XAS-113](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-113.md)); resuming a stopped run; waiting for a usage limit to reset; prompts of a repository's own, until one needs them; dev containers; repositories whose gate is only their CI or has to be derived from it.
 - Not included, because it belongs to `xxthunder-agentic-skills`: the skill that starts this command, the removal of `closed-loop`, and the author's board.
+
+Decided by the author on 2026-12-29:
+
+- **Epic, story and task are three things.** An epic has stories, a story has tasks and never stories. [XAS-117](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-117.md) brings this into the backlog format.
+- **A task loop inside the story loop**, as the skill `closed-loop` has it: tester, implementer and reviewer for each task, then a final review of the whole.
+- **The limits count per task**: two fix rounds and two review rounds, and the same again at the end of the story.
+- **A faster gate for the tasks is the repository's choice.** The script knows two commands and nothing about unit and integration tests.
+- **One commit per story**, folded at the delivery. The gate has then confirmed every commit on the default branch, and a stopped run still shows on its branch which tasks were finished.
+- **What proved itself in other people's prompts is copied once into ours**, with its source and licence, and not loaded when a run starts: those files are written for an agent that leads others, and an update would change the loop unnoticed.
 
 ## Technical notes
 
@@ -131,5 +156,6 @@ One seam, agreed with the author on 2026-12-28: **the command itself**. A test b
 - The network is open in the Bubblewrap sandbox: an agent reaches the internet and the local network. This is acceptable while the author picks each item. It has to be closed before runs start unattended.
 - The token for Claude has to be in the sandbox, so an agent can read it.
 - The worktree and the repository's git directory are writable from the sandbox. A git command outside would run hooks and settings from there, which is why a criterion rules that out. A separate clone for the push, with hooks off, is one way. A repository's own commit hooks, such as a check of the message, can still run where the fold happens inside the sandbox.
+- Whether an item is an epic is read from the file names today. Once [XAS-117](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-117.md) has added the header key `type`, that decides.
 - The status Ready does not exist yet. Once [XAS-113a](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-113a.md) has added it, the check in step 1 has to accept a Ready item like an Open one.
 - A repository that lands by fast-forward needs the line `Delivery` in its section `Integration` before its first run. Today that section is prose only.

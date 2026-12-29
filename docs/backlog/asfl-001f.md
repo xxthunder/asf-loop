@@ -26,7 +26,7 @@ A conflict of the rebase goes to the implementer, under the same protection as e
 - [ ] A default branch that moved during the run is handled: the run fetches, rebases and runs the gate again
 - [ ] After three refused attempts because the default branch moved, the run stops with exit 1 and gives the command that is left to run. A push refused for another reason stops at once
 - [ ] The implementer resolves a conflict of the rebase; one that raises a question of scope stops the run
-- [ ] A red gate after the rebase uses the fix rounds that are left of the run's two; with none left the run stops
+- [ ] A red gate after the rebase uses the fix rounds that are left of the two at the end of the story; with none left the run stops
 - [ ] After the push, worktree and branch are removed; at a stop both stay
 - [ ] Tests cover the straight way, a moved default branch, a conflict, a question of scope, a red gate after the rebase and each refused push
 
@@ -35,4 +35,4 @@ A conflict of the rebase goes to the implementer, under the same protection as e
 Decided by the author on 2026-12-28:
 
 - **At most three attempts to push** when the default branch keeps moving. The parent sets no limit; each attempt costs two gate runs, and a busy branch could keep the run going forever.
-- **The two fix rounds count over the whole run**, before and after the rebase together.
+- **The two fix rounds at the end of the story count** before and after the rebase together. Those of the tasks are apart.
