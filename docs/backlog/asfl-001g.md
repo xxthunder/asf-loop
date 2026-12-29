@@ -19,11 +19,15 @@ On macOS the command uses Seatbelt, which comes with the system, instead of Bubb
 
 It also describes how to set up a machine for the first real run, and gives the token for Claude a fixed place. An assistant that starts a run does not have what the author exported in a terminal, so the command reads the token from a file only the author can read, `~/.config/asf-loop/token`. A token in the environment comes first.
 
+The sandbox starts with an empty environment. On a machine behind a proxy, an agent and the gate therefore reach nothing: the UAT of [ASFL-001b](asfl-001b.md) got through only because its throwaway repository named the variables in a committed `.sandcastle/.env`. That is a property of the machine, so the command has to pass it on, not every target repository.
+
 ## Acceptance criteria
 
 - [ ] In the real sandbox, the author's SSH keys and the credentials of the forge tools cannot be read, and the ssh agent cannot be reached
 - [ ] A push from inside the sandbox to a remote that needs the author's credentials fails
 - [ ] The environment inside holds the token for Claude and no other credential of the author
+- [ ] Behind a proxy, an agent and the gate reach the network without anything in the target repository: the command passes on the proxy variables (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, in upper and lower case) and the variables that name an extra CA certificate, such as `NODE_EXTRA_CA_CERTS`, and the certificate file can be read inside. Without a proxy nothing is added
+- [ ] A proxy address that holds a user name or a password is not passed on; the run does not start, with exit 2 and the reason
 - [ ] The check uses the command's own sandbox setup, not a copy of it, and is one command
 - [ ] On macOS the command and the check use Seatbelt, and the criteria above hold there too, or the README names what Seatbelt does not hide
 - [ ] Where neither Bubblewrap nor Seatbelt can run, native Windows included, the check fails with that reason instead of passing, and the command does not start a run
