@@ -4,9 +4,10 @@ What the agents of a run are told.
 [ADR-0005](../docs/adr/0005-the-prompts-live-here-and-no-plugins-in-the-sandbox.md) says why the prompts
 live here.
 
-- [tester.md](tester.md) and [implementer.md](implementer.md): one prompt per agent.
-- [rules.md](rules.md): the author's rules for building, for all agents. The script puts them where a prompt
-  says `{{RULES}}`.
+- [tester.md](tester.md) and [implementer.md](implementer.md): one prompt per agent, for its first turn.
+- [fix.md](fix.md): what the implementer gets in a fix round, in the same session as its first prompt.
+- [rules.md](rules.md): the author's rules for building, for all agents. The script puts them where the
+  prompt of a first turn says `{{RULES}}`.
 
 ## Borrowed parts
 

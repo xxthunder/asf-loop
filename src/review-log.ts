@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync } from "node:fs";
 import type { GateResult } from "./gate.ts";
-import { printable, quote } from "./text.ts";
+import { pathList, quote, quotedEnd } from "./text.ts";
 import { masked } from "./token.ts";
 
 /** The name of the review log in the folder of a run. */
@@ -9,6 +9,8 @@ export const REVIEW_LOG = "review-log.md";
 /** What came of one turn of the implementer. */
 export interface Entry {
   readonly title: string;
+  /** The red gate a fix round is for. */
+  readonly red?: GateResult | undefined;
   /** The paths whose change was undone. */
   undone: readonly string[];
   /** The paths whose change could not be undone. */
@@ -29,22 +31,18 @@ export class ReviewLog {
     this.#tokens = tokens;
   }
 
-  append({ title, undone, left, verdict }: Entry): void {
+  append({ title, red, undone, left, verdict }: Entry): void {
     const parts = [
       ...(existsSync(this.#file) ? [] : [`# Review log of ${this.#itemId}`]),
       `## ${title}`,
-      ...pathList("The script undid the implementer's changes to:", undone),
-      ...pathList("The script could not undo the implementer's changes to:", left),
+      ...(red === undefined ? [] : [`The gate was red before (exit code ${red.exitCode}):`, quotedEnd(red.output)]),
+      ...(undone.length === 0 ? [] : ["The script undid the implementer's changes to:", pathList(undone)]),
+      ...(left.length === 0 ? [] : ["The script could not undo the implementer's changes to:", pathList(left)]),
       ...(undone.length + left.length === 0 ? ["Nothing was undone."] : []),
       verdictText(verdict),
     ];
     appendFileSync(this.#file, masked(`${parts.join("\n\n")}\n\n`, this.#tokens));
   }
-}
-
-function pathList(intro: string, paths: readonly string[]): string[] {
-  if (paths.length === 0) return [];
-  return [intro, paths.map((path) => `- \`${printable(path)}\``).join("\n")];
 }
 
 function verdictText(verdict: GateResult | string): string {

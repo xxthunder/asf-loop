@@ -156,17 +156,20 @@ stops("when the gate is not red after the tester", {
   reason: /^stopped: the gate is not red after the tester$/m,
   ran: ["tester"],
 });
-stops("when the gate is red after the implementer, although it says it is done", {
+/** The agents of a run whose gate stays red: the implementer has its first turn and two fix rounds. */
+const WITH_FIX_ROUNDS: readonly Role[] = ["tester", "implementer", "implementer", "implementer"];
+
+stops("when the gate is still red after two fix rounds, although the implementer says it is done", {
   agents: { implementer: { work: "echo hello > wrong.txt; git add .; git commit -q -m wrong" } },
-  reason: /^greeting\.txt is missing$.*^stopped: the gate is red after the implementer \(exit code 3\)$/ms,
-  ran: ["tester", "implementer"],
+  reason: /^greeting\.txt is missing$.*^stopped: the gate is red after two fix rounds \(exit code 3\)$/ms,
+  ran: WITH_FIX_ROUNDS,
 });
 stops("when the gate is green in the worktree only, thanks to a file git ignores", {
   files: { "scripts/gate": gate(), ".gitignore": "greeting.txt\n" },
   // The fake fails when the gate is red here.
   agents: { implementer: { work: "echo hello > greeting.txt; scripts/gate" } },
-  reason: /^stopped: the gate is red after the implementer \(exit code 3\)$/m,
-  ran: ["tester", "implementer"],
+  reason: /^stopped: the gate is red after two fix rounds \(exit code 3\)$/m,
+  ran: WITH_FIX_ROUNDS,
 });
 stops("when neither agent changes a file, so that the files equal the base", {
   // Red by a commit of the tester, so that the gate needs no file to turn red.

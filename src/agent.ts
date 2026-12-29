@@ -3,11 +3,31 @@ import { join } from "node:path";
 import { claudeCode, type Sandbox } from "@ai-hero/sandcastle";
 import { reason } from "./exec.ts";
 import { foldersOf } from "./files.ts";
+import type { GateResult } from "./gate.ts";
 import type { Run } from "./start.ts";
-import { printable } from "./text.ts";
+import { printable, quotedEnd, shortPathList } from "./text.ts";
 import { masked } from "./token.ts";
 
 export type Role = "tester" | "implementer";
+
+/** What sends the implementer into a fix round. */
+export interface Fix {
+  /** Counted from 1. */
+  readonly round: number;
+  /** The gate's verdict on its last turn, without the tokens. */
+  readonly red: GateResult;
+  /** The paths whose change in its last turn was undone. */
+  readonly undone: readonly string[];
+}
+
+/** One time an agent works. */
+export interface Turn {
+  readonly role: Role;
+  /** The ID of its session of Claude Code, a UUID. A fix round continues it. */
+  readonly session: string;
+  /** Missing in the first turn. */
+  readonly fix?: Fix | undefined;
+}
 
 /** What an agent says when it ends. */
 export interface Answer {
@@ -22,9 +42,12 @@ const IDLE_TIMEOUT_SECONDS = 1200;
 const SANDBOX_GIT =
   'git() { command git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false "$@"; }';
 
-/** The one place that says how Claude Code is started. */
-export function claudeAgent(tokens: Record<string, string>) {
-  return claudeCode("opus", { captureSessions: false, env: tokens });
+/**
+ * The one place that says how Claude Code is started. The session stays in the sandbox: Sandcastle would
+ * copy it to the author's machine to resume it, and it can hold the token.
+ */
+export function claudeAgent(tokens: Record<string, string>, extraArgs: readonly string[] = []) {
+  return claudeCode("opus", { captureSessions: false, env: tokens, extraArgs });
 }
 
 /**
@@ -33,13 +56,14 @@ export function claudeAgent(tokens: Record<string, string>) {
  * throws is masked where it is printed.
  */
 export async function runAgent(
-  role: Role,
+  turn: Turn,
   run: Run,
   sandbox: Sandbox,
   logs: string,
   tokens: Record<string, string>,
 ): Promise<Answer> {
-  const text = await work(role, run, sandbox, logs, tokens).catch((error: unknown) => {
+  const { role } = turn;
+  const text = await work(turn, run, sandbox, logs, tokens).catch((error: unknown) => {
     throw failure(role, reason(error));
   });
   const said = readAnswer(text);
@@ -78,24 +102,18 @@ function lastBlock(text: string, tag: string): { start: number; content: string 
 
 /** Everything the agent said, and its log, both without the tokens. */
 async function work(
-  role: Role,
+  { role, session, fix }: Turn,
   run: Run,
   sandbox: Sandbox,
   logs: string,
   tokens: Record<string, string>,
 ): Promise<string> {
-  const log = join(logs, `${role}.log`);
+  const log = join(logs, fix === undefined ? `${role}.log` : `${role}-fix-${fix.round}.log`);
   try {
     const { stdout } = await sandbox.run({
       name: role,
-      agent: claudeAgent(tokens),
-      promptFile: join(PROMPTS, `${role}.md`),
-      promptArgs: {
-        ITEM_ID: run.item.id,
-        ITEM_FILE: run.item.file,
-        GATE: run.gate,
-        RULES: readFileSync(join(PROMPTS, "rules.md"), "utf8").trim(),
-      },
+      agent: claudeAgent(tokens, [fix === undefined ? "--session-id" : "--resume", session]),
+      ...(fix === undefined ? firstPrompt(role, run) : fixPrompt(fix, run)),
       // The variable is for the tests of this repository only.
       idleTimeoutSeconds: Number(process.env["ASF_LOOP_IDLE_TIMEOUT"] ?? IDLE_TIMEOUT_SECONDS),
       logging: { type: "file", path: log, timestamps: true },
@@ -105,6 +123,34 @@ async function work(
     // Sandcastle writes the log itself, so it can only be cleaned once the agent has ended.
     if (existsSync(log)) writeFileSync(log, masked(readFileSync(log, "utf8"), tokens));
   }
+}
+
+function firstPrompt(role: Role, run: Run) {
+  return {
+    promptFile: join(PROMPTS, `${role}.md`),
+    promptArgs: {
+      ITEM_ID: run.item.id,
+      ITEM_FILE: run.item.file,
+      GATE: run.gate,
+      RULES: readFileSync(join(PROMPTS, "rules.md"), "utf8").trim(),
+    },
+  };
+}
+
+/** The output of the gate goes in as an argument: Sandcastle runs commands in the prompt file, but not in those. */
+function fixPrompt({ red, undone }: Fix, run: Run) {
+  return {
+    promptFile: join(PROMPTS, "fix.md"),
+    promptArgs: {
+      GATE: run.gate,
+      EXIT_CODE: red.exitCode,
+      OUTPUT: quotedEnd(red.output),
+      UNDONE:
+        undone.length === 0
+          ? "The script undid none of your changes."
+          : `Before the gate ran, the script undid your changes to these files:\n\n${shortPathList(undone)}`,
+    },
+  };
 }
 
 /**
@@ -149,7 +195,8 @@ export async function restore(run: Run, sandbox: Sandbox, tests: string, paths: 
     // By standard input, because neither the shell nor the length of a command line matters there.
     { stdin: roots.map((path) => `${path}\0`).join("") },
   );
-  if (exitCode !== 0) throw new Error(printable(stderr.trim()));
+  // The first line, because git can name each path in one of its own.
+  if (exitCode !== 0) throw new Error(printable(stderr.trim().split("\n", 1)[0] ?? ""));
 }
 
 function failure(role: Role, why: string): Error {

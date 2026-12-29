@@ -9,9 +9,8 @@ You describe the work in a Markdown file in `docs/backlog/`, with acceptance cri
 command with the ID of that item. You come back to a pull request that says what changed and how it was
 tested, or to the reason why the run stopped.
 
-**Status**: in progress. No agent reviews the work yet, and a gate that is still red after the second
-agent ends the run. So read the pull request with care. What comes next is in the
-[backlog](docs/backlog/README.md).
+**Status**: in progress. No agent reviews the work yet, so read the pull request with care. What comes
+next is in the [backlog](docs/backlog/README.md).
 
 | Document | Answers |
 | --- | --- |
@@ -143,7 +142,8 @@ A run goes through these steps:
    be green.
 2. The tester writes the failing tests. The gate has to be red now.
 3. The implementer makes them pass. The command undoes what it changed in the tester's files, the gate
-   script and the CI files. Then the gate has to be green.
+   script and the CI files. Then the gate has to be green. A red gate goes back to the implementer with
+   its output, for at most two fix rounds.
 4. Tests and code become one commit, which is pushed and gets a pull request. Its body says what
    changes, how it was tested and what is left.
 
@@ -162,9 +162,9 @@ work gets the branch `feature/<item-id>-<slug>` and the worktree
 
 Branch and worktree stay after every run that started; remove them before the next run of the same
 item. The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and so does the
-review log, `review-log.md`, which says what was undone and what the gate said. The command
-says where they are. After a refused push or pull request, that folder also holds what is left to
-deliver, and the message gives the command for it.
+review log, `review-log.md`. It says for the first turn of the implementer and for each fix round what was
+undone and what the gate said. The command says where they are. After a refused push or pull request,
+that folder also holds what is left to deliver, and the message gives the command for it.
 
 Some limits:
 

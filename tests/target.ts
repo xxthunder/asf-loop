@@ -128,7 +128,13 @@ export interface TargetOptions {
   /** Files next to the backlog, by path. A file that starts with `#!` is executable. */
   readonly files?: Readonly<Record<string, string>>;
   /** What differs from the default agents: a tester that demands a greeting, an implementer that adds it. */
-  readonly agents?: Readonly<Partial<Record<Role, Partial<Agent>>>>;
+  readonly agents?: Readonly<Partial<Record<Role, Partial<Agent>>>> & {
+    /**
+     * What the implementer does in its first and second fix round. Without an entry it does nothing
+     * and says its default answer.
+     */
+    readonly fixes?: readonly Partial<Agent>[];
+  };
   /** The URL of origin instead of the path of the remote: a repository at github.com, over ssh. */
   readonly github?: `git@github.com:${string}`;
 }
@@ -179,9 +185,14 @@ export class Target {
       PATH: `${join(this.root, "fakes")}:${process.env["PATH"]}`,
     };
     cpSync(FAKES, join(this.root, "fakes"), { recursive: true });
+    const idle = { ...AGENTS.implementer, work: "true" };
     const agents = {
       tester: { ...AGENTS.tester, ...options.agents?.tester },
-      implementer: { ...AGENTS.implementer, ...options.agents?.implementer },
+      implementer: {
+        ...AGENTS.implementer,
+        ...options.agents?.implementer,
+        fixes: [0, 1].map((index) => ({ ...idle, ...options.agents?.fixes?.[index] })),
+      },
     };
     writeFileSync(join(this.root, "agents.json"), this.fill(JSON.stringify(agents)));
     this.#sh("git", ["init", "-q", "--bare", "-b", "develop", this.remote]);
@@ -251,9 +262,14 @@ export class Target {
     return this.#lines("events");
   }
 
-  /** The prompt an agent got. */
-  prompt(role: Role): string {
-    return read(this.root, `${role}.prompt`);
+  /** The prompt an agent got: in its first turn, or in a fix round of the implementer. */
+  prompt(role: Role, round?: number): string {
+    return read(this.root, `${round === undefined ? role : `${role}-${round}`}.prompt`);
+  }
+
+  /** Who had a turn in the session a fix round resumed, before that round. */
+  resumedSession(round: number): string {
+    return read(this.root, `implementer-${round}.history`);
   }
 
   /** The pull requests the GitHub CLI was asked to open, the refused ones too. */

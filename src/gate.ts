@@ -8,7 +8,7 @@ import { openSandbox } from "./sandbox.ts";
 
 export interface GateResult {
   readonly exitCode: number;
-  /** Standard output, then standard error. */
+  /** Standard output and standard error together, in the order the gate printed them. */
   readonly output: string;
 }
 
@@ -27,7 +27,9 @@ export async function runGate(
     const checkout = join(folder, "checkout");
     clone.checkout(commit, checkout);
     await using sandbox = await openSandbox(checkout, provider);
-    const { exitCode, stdout, stderr } = await sandbox.exec(gate);
+    // Set for the shell and not at the command, which can be a list or a pipe and stays as it is.
+    const { exitCode, stdout, stderr } = await sandbox.exec(`exec 2>&1\n${gate}`);
+    // What is left on standard error comes from the sandbox itself, when it cannot start the shell.
     return { exitCode, output: stdout + stderr };
   } finally {
     remove(folder);

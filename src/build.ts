@@ -1,6 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Sandbox, SandboxProvider } from "@ai-hero/sandcastle";
-import { restore, runAgent } from "./agent.ts";
+import { type Fix, restore, runAgent } from "./agent.ts";
 import type { DeliveryClone } from "./clone.ts";
 import { reason } from "./exec.ts";
 import { type GateResult, runGate } from "./gate.ts";
@@ -8,8 +9,11 @@ import { protectedChanges } from "./protection.ts";
 import { type Entry, REVIEW_LOG, ReviewLog } from "./review-log.ts";
 import { openSandbox } from "./sandbox.ts";
 import type { Run } from "./start.ts";
-import { printable } from "./text.ts";
+import { shortPathLine } from "./text.ts";
 import { masked } from "./token.ts";
+
+/** How often a red gate goes back to the implementer. The message of the stop says it in words. */
+const FIX_ROUNDS = 2;
 
 /** Work the gate was green on. */
 export interface Built {
@@ -35,37 +39,53 @@ export async function build(
   provider: SandboxProvider,
   tokens: Record<string, string>,
 ): Promise<Built> {
-  const gate = (commit: string): Promise<GateResult> => runGate(run.gate, clone, commit, provider);
+  // The gate runs what the agents wrote, so it can print what they know.
+  const gate = async (commit: string): Promise<GateResult> => {
+    const { exitCode, output } = await runGate(run.gate, clone, commit, provider);
+    return { exitCode, output: masked(output, tokens) };
+  };
 
   // On the untouched base, so that a later red comes from the work.
-  requireGreen(await gate(run.base), "on the base", tokens);
-  // One sandbox for both agents, opened before the first one starts: Sandcastle reads settings from
-  // the worktree when it opens one.
+  requireGreen(await gate(run.base), "on the base");
+  // One sandbox for all turns of the agents, opened before the first one starts: Sandcastle reads
+  // settings from the worktree when it opens one, and a fix round needs the session of the turn before.
   await using sandbox = await openSandbox(run.worktree, provider);
-  await runAgent("tester", run, sandbox, logs, tokens);
+  await runAgent({ role: "tester", session: randomUUID() }, run, sandbox, logs, tokens);
   const tests = clone.fetchWork();
   const red = await gate(tests);
   if (red.exitCode === 0) throw new Error("the gate is not red after the tester");
+
   const log = new ReviewLog(join(logs, REVIEW_LOG), run.item.id, tokens);
-  const entry: Entry = { title: "First turn of the implementer", undone: [], left: [], verdict: "" };
-  try {
-    const { answer: message, doubts } = await runAgent("implementer", run, sandbox, logs, tokens);
-    const { work, undone, left, why } = await undo(run, clone, sandbox, tests);
-    Object.assign(entry, { undone, left });
-    if (left.length > 0) {
-      throw new Error(`the implementer's changes to ${left.map(printable).join(", ")} could not be undone${why}`);
+  const session = randomUUID();
+  const implement = async (fix?: Fix) => {
+    const title = fix === undefined ? "First turn of the implementer" : `Fix round ${fix.round}`;
+    const entry: Entry = { title, red: fix?.red, undone: [], left: [], verdict: "" };
+    try {
+      const turn = { role: "implementer", session, fix } as const;
+      const { answer: message, doubts } = await runAgent(turn, run, sandbox, logs, tokens);
+      const { work, undone, left, why } = await undo(run, clone, sandbox, tests);
+      Object.assign(entry, { undone, left });
+      if (left.length > 0) {
+        throw new Error(`the implementer's changes to ${shortPathLine(left)} could not be undone${why}`);
+      }
+      const commit = clone.fold(work, message);
+      const verdict = await gate(commit);
+      entry.verdict = verdict;
+      return { commit, message, doubts, undone, verdict };
+    } catch (error) {
+      entry.verdict = reason(error);
+      throw error;
+    } finally {
+      log.append(entry);
     }
-    const commit = clone.fold(work, message);
-    const green = await gate(commit);
-    entry.verdict = green;
-    requireGreen(green, "after the implementer", tokens);
-    return { commit, message, doubts, red, green };
-  } catch (error) {
-    if (entry.verdict === "") entry.verdict = reason(error);
-    throw error;
-  } finally {
-    log.append(entry);
+  };
+  let last = await implement();
+  for (let round = 1; round <= FIX_ROUNDS && last.verdict.exitCode !== 0; round++) {
+    last = await implement({ round, red: last.verdict, undone: last.undone });
   }
+  requireGreen(last.verdict, "after two fix rounds");
+  const { commit, message, doubts, verdict: green } = last;
+  return { commit, message, doubts, red, green };
 }
 
 interface Undo {
@@ -93,9 +113,8 @@ async function undo(run: Run, clone: DeliveryClone, sandbox: Sandbox, tests: str
   return { work, undone: changed.filter((path) => !left.includes(path)), left, why };
 }
 
-function requireGreen({ exitCode, output }: GateResult, when: string, tokens: Record<string, string>): void {
+function requireGreen({ exitCode, output }: GateResult, when: string): void {
   if (exitCode === 0) return;
-  // The gate runs what the agents wrote, so it can print what they know.
-  process.stderr.write(masked(output, tokens));
+  process.stderr.write(output);
   throw new Error(`the gate is red ${when} (exit code ${exitCode})`);
 }
