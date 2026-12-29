@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2026-12-29)
 priority: Medium
 component: "the command, the prompt of the implementer, the review log"
 blocked_by: [ASFL-001b]
@@ -21,12 +21,12 @@ The review log starts here, with the fix rounds. ASFL-001d and ASFL-001e add to 
 
 ## Acceptance criteria
 
-- [ ] A change the implementer makes to a file of the tester, the gate script or a CI file is undone before the gate runs, also in a fix round; tests cover a changed, a deleted and a renamed file, and one already committed by the implementer
-- [ ] The implementer's other changes are kept
-- [ ] A red gate gives the implementer the gate's output; when a fix round turns the gate green, the run delivers
-- [ ] A fix round continues the implementer's session
-- [ ] A gate still red after two fix rounds stops the run with exit 1, with branch and worktree in place
-- [ ] The review log names each fix round and each undone change; the command says where it is, also at a stop
+- [x] A change the implementer makes to a file of the tester, the gate script or a CI file is undone before the gate runs, also in a fix round; tests cover a changed, a deleted and a renamed file, and one already committed by the implementer
+- [x] The implementer's other changes are kept
+- [x] A red gate gives the implementer the gate's output; when a fix round turns the gate green, the run delivers
+- [x] A fix round continues the implementer's session
+- [x] A gate still red after two fix rounds stops the run with exit 1, with branch and worktree in place
+- [x] The review log names each fix round and each undone change; the command says where it is, also at a stop
 
 ## Evidence
 
@@ -52,6 +52,7 @@ The rebase had no conflict.
 | CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52554328493), the tests in the real sandbox included | green, 176 tests, none skipped |
 | Locally, in the real sandbox with Claude | eleven runs of the command on throwaway repositories whose gate was made to turn red; the last three with the final code | see below |
 | Review by independent agents | one round for the undo, one for the whole change | 4 important and 10 minor findings. All were fixed or are named as a limit in the README, but for one minor finding that stays on purpose. The last fixes had no second review by an agent |
+| UAT by the author, on 2026-12-29 | a run of the command on a throwaway repository, and the evidence of the runs with Claude | accepted. The run was green after the first turn, with nothing to undo, so it did not show a fix round |
 
 The runs with Claude showed:
 
@@ -64,8 +65,7 @@ Each delivery ended with `stopped: the pull request was refused`, as expected wi
 
 ### Your steps
 
-1. Try the command on a repository whose gate turns red after the implementer, and read the review log.
-2. Tick the acceptance criteria and close ASFL-001c.
+None. The author has accepted the change, and the item is closed.
 
 ### Open
 
@@ -73,3 +73,4 @@ Each delivery ended with `stopped: the pull request was refused`, as expected wi
 - A run cannot build an item for which the gate script or a CI file has to change. No follow-up item.
 - The pull request does not mention fix rounds and undone changes. They are in the review log only, as the item asks. No follow-up item.
 - `scripts/gate` of this repository now takes about two minutes, before it was about 90 seconds. No follow-up item.
+- What a run copies of a large repository is too much. [ASFL-001l](asfl-001l.md) makes it cheaper.
