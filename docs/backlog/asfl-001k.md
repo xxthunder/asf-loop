@@ -74,7 +74,7 @@ No code changes.
 | Locally | a check of the relative links and anchors, and a request to each external link | no broken link |
 | Review by an independent agent | each statement and each diagram against the code | 14 findings, all fixed |
 | Locally, in GitHub's own Mermaid renderer | the four diagrams in dark mode, and all but the border of the sandbox in light mode | drawn without an error |
-| On GitHub, in a headless browser | the page `docs/architecture.md` | not shown: "Unable to render rich display" for all four diagrams. The cause is not found |
+| On GitHub, in a headless browser | the page `docs/architecture.md` | three diagrams seen in light and dark mode. The border of the sandbox was drawn in one run, but not seen on the page. With an empty browser cache the page reports "Unable to render rich display" for all four |
 
 ### Your steps
 
@@ -84,4 +84,4 @@ No code changes.
 
 ### Open
 
-- Whether GitHub shows the diagrams in a normal browser. The headless browser shows the diagrams of another repository, but not these. No follow-up item before the author has looked.
+- The diagram of the border of the sandbox has not been seen on the GitHub page yet, and in light mode nowhere. The message "Unable to render rich display" is probably a time limit of the page in the headless browser, because it goes away once the browser has loaded the renderer. A normal browser has not been tried. No follow-up item.
