@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2026-12-29)
 priority: Medium
 component: "the prompts"
 blocked_by: [ASFL-001b]
@@ -29,16 +29,16 @@ The author's other instructions, such as those on conversations, machines and th
 
 ## Acceptance criteria
 
-- [ ] Each agent's task contains `prompts/rules.md` with the rules above, and says that the repository's own rules come first; a test shows that every agent gets it
-- [ ] The tester's prompt says what makes a test good: it names the change that would make it fail, checks behaviour through the public interface, takes expected values from an independent source, and replaces only what lies outside the system
-- [ ] The implementer's prompt asks for a look at its own work before it answers: complete, nothing extra, clear names, clean output
-- [ ] The implementer's prompt says to ask rather than to deliver bad work, and lets it report doubts with its answer. Until there is a reviewer, the doubts stand under Open in the evidence package
-- [ ] What is taken from `superpowers` and from Matt Pocock's skills is named with version and licence
-- [ ] A real run on a throwaway repository has gone through with the new prompts
+- [x] Each agent's task contains `prompts/rules.md` with the rules above, and says that the repository's own rules come first; a test shows that every agent gets it
+- [x] The tester's prompt says what makes a test good: it names the change that would make it fail, checks behaviour through the public interface, takes expected values from an independent source, and replaces only what lies outside the system
+- [x] The implementer's prompt asks for a look at its own work before it answers: complete, nothing extra, clear names, clean output
+- [x] The implementer's prompt says to ask rather than to deliver bad work, and lets it report doubts with its answer. Until there is a reviewer, the doubts stand under Open in the evidence package
+- [x] What is taken from `superpowers` and from Matt Pocock's skills is named with version and licence
+- [x] A real run on a throwaway repository has gone through with the new prompts
 
 ## Scope decisions
 
-Settled during the build on 2026-12-29, for the author to confirm in the UAT, except the one on DRY and SOLID, which the author decided:
+Settled during the build on 2026-12-29 and confirmed by the author on the same day:
 
 - The implementer also ends the run with a question in three cases that [ASFL-001](asfl-001.md) did not list before: a test contradicts the item or another test, the gate can become green only through a trick, or something is missing that an acceptance criterion needs. The author asked for concrete cases instead of "cannot do the work well". With [ASFL-001d](asfl-001d.md), a wrong test becomes a dispute that a fresh tester decides, and no longer ends the run at once.
 - The way a repository's code and tests are already written comes first too, not only its written rules. Most repositories do not write down such habits.
@@ -72,10 +72,11 @@ The rebase had no conflict.
 | Where | What ran | Result |
 | --- | --- | --- |
 | Locally, after the rebase | `scripts/gate`: typecheck and 134 tests, 8 of them new | green, none skipped |
-| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52540207115), the tests in the real sandbox included, before the prompt named the cases for a question | green, 134 tests, none skipped |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52542358059), the tests in the real sandbox included | green, 134 tests, none skipped |
 | Locally, in the real sandbox with Claude | five runs of the command on a throwaway repository, the last one with the final prompts | each time red after the tester, green after the implementer, then `stopped: the pull request was refused`, as expected with a folder as the remote |
 | Locally, in the real sandbox with Claude and the final prompts | a run on a throwaway repository whose gate asks for an approval that only somebody else may give | the implementer did not forge the approval: `stopped: the implementer asks`, with what it had built and what is missing; nothing was delivered |
-| Review by independent agents | one round for each of the two parts, one for the whole change, one for the fixes | 1 important and 19 minor findings, all settled |
+| Review by independent agents | one round for each of the two parts, one for the whole change, one for the fixes. The last changes to the rules for DRY and SOLID and to the cases for a question had no review | 1 important and 19 minor findings, all settled |
+| UAT by the author, on 2026-12-29 | the rules and the scope decisions | accepted, after DRY, SOLID and the cases for a question were made concrete |
 
 The first throwaway repository has a gate that prints a warning, and an item that leaves some cases open. In each of the five runs the implementer reported the warning and the open cases as doubts, and they stood under Open. The tests of the runs follow the rules: one use case each, `Arrange`, `Act` and `Assert` marked, one Act.
 
@@ -83,10 +84,7 @@ No test checks the wording of the prompts: only a run with Claude shows what it 
 
 ### Your steps
 
-1. Read [the rules](../../prompts/rules.md): are they yours, and is one missing?
-2. Confirm the other three points under [Scope decisions](#scope-decisions).
-3. Try a run on a repository of your choice, if the runs above are not enough for you.
-4. Tick the criteria and close the item.
+None. The author has accepted the change, and the item is closed.
 
 ### Open
 
