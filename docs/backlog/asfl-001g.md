@@ -17,7 +17,7 @@ The other tests switch the sandbox off, so they cannot show what it hides. This 
 
 On macOS the command uses Seatbelt, which comes with the system, instead of Bubblewrap; today it does not start there. The check runs on both.
 
-It also describes how to set up a machine for the first real run, the token for Claude included.
+It also describes how to set up a machine for the first real run, and gives the token for Claude a fixed place. An assistant that starts a run does not have what the author exported in a terminal, so the command reads the token from a file only the author can read, `~/.config/asf-loop/token`. A token in the environment comes first.
 
 ## Acceptance criteria
 
@@ -29,6 +29,8 @@ It also describes how to set up a machine for the first real run, the token for 
 - [ ] Where neither Bubblewrap nor Seatbelt can run, native Windows included, the check fails with that reason instead of passing, and the command does not start a run
 - [ ] The gate of a repository that uses `uv` runs in the sandbox
 - [ ] It is known whether a gate that starts Docker containers runs in the sandbox, and what that would open; where it does not run, the README says so
+- [ ] The command takes the token from the environment, else from the file. Without one the run does not start, with exit 2 and the way to get one; a file that others can read is refused. Tests cover each case
+- [ ] The token appears in no message and no log the command writes
 - [ ] The README says how to set up a machine, where the token goes and how to run the check
 
 ## Technical notes

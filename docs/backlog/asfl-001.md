@@ -26,7 +26,7 @@ The command gets the ID of a story and the repository it belongs to. Three words
 
 The run of a story is the **story loop**. Inside it, each task goes through the **task loop**.
 
-1. **Check**: the item exists and is Open or In Progress, it is not an epic, and the repository names its gate. Otherwise the run does not start and changes nothing.
+1. **Check**: the item exists and is Open or In Progress, it is not an epic, the repository names its gate, and there is a token for Claude. Otherwise the run does not start and changes nothing.
 2. **Pull**: an Open item is set to In Progress, committed and pushed to the default branch.
 3. **Base**: a new branch and worktree from the default branch. The gate runs once in the sandbox and must be green, so that a later red comes from the work.
 4. **Task loop**, for each task in its order:
