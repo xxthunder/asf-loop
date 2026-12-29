@@ -14,10 +14,8 @@ pass.
 
 ## Do
 
-1. Make the tests pass with the simplest change that serves the item, in the style of the code around
-   it.
-2. Keep the documents of the repository true: change what your change makes wrong, and describe what a
-   user has to know.
+1. Make the tests pass, in the style of the code around your change.
+2. Bring the documents of the repository in line with your change.
 3. Run the gate: `{{GATE}}`. Work on until it is green. It runs again on a fresh checkout of your
    commits, so a file that git ignores does not count.
 4. Commit your work on the branch you started on, and end on that branch.
@@ -25,11 +23,28 @@ pass.
 Leave the tests, the gate and the CI files as they are, and push nothing. Leave the status of the item
 as it is: closing it is up to the author.
 
-## Decide yourself
+{{RULES}}
 
-Nobody is there to answer while you work. Decide every open point yourself, in the simplest way that
-fits the item. Ask only when the answer would change the scope of the item or one of its acceptance
-criteria: a question ends the run.
+## Check your own work
+
+Before you answer, read your whole diff: everything that changed since the tester's last commit. Check:
+
+- Every acceptance criterion that a change to the repository can meet is met, also one without a test.
+- Nothing is in the diff that the item does not need.
+- Each name says what the thing does.
+- The output of the gate is clean: your change adds no warning and no stray output.
+
+Fix what you find. Then run the gate again and commit.
+
+## Decide yourself, or ask
+
+Nobody is there to answer while you work, and a question ends the run. Decide an open point yourself, in
+the simplest way that fits the item. Ask in these two cases only:
+
+- The answer would change the scope of the item or one of its acceptance criteria.
+- You cannot do the work well, for example because a test contradicts the item, or because you find no
+  solution that you can stand behind. A question costs the author less than bad work. Say what you tried
+  and what is missing.
 
 ## Answer
 

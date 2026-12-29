@@ -79,7 +79,7 @@ delivery clone, and turns the outcome into messages and the exit code.
 | --- | --- | --- |
 | Start | `start.ts` | What has to hold in the target repository before a run starts: finds the default branch, reads item, gate and delivery, sets the item to In Progress, creates branch and worktree |
 | Build | `build.ts` | The order from the gate on the base to the gate on the finished commit, and the verdict on each gate |
-| Agent | `agent.ts`, `prompts/` | Starts Claude Code with the prompt of its role, reads the answer, commits what the agent left uncommitted, keeps its log |
+| Agent | `agent.ts`, `prompts/` | Starts Claude Code with the prompt of its role and the author's rules for building, reads the answer, commits what the agent left uncommitted, keeps its log |
 | Gate | `gate.ts` | Runs the gate of the target repository on a fresh checkout of exactly one commit |
 | Sandbox | `sandbox.ts`, `network.ts` | Sets up the sandbox and says which proxy and certificate settings go in |
 | Delivery clone | `clone.ts` | The script's own copy of the repository, which no sandbox sees: takes over the agents' commits, folds them into one, hands out checkouts for the gate |
@@ -131,6 +131,9 @@ flowchart TD
   uncommitted or ignored can therefore not make it green, and the commit it was green on is the one that
   is pushed.
 - **The gate has to be red after the tester.** Otherwise the new tests show nothing.
+- **Every agent gets the author's rules for building** (`prompts/rules.md`) as a part of its prompt, because
+  the sandbox does not show it the author's own instructions. The rules of the target repository, and the
+  way its code and tests are already written, come first where they differ.
 - **Only the prompt tells the implementer to leave the tests and the gate alone.** The script does not
   undo such a change yet, so the review of the pull request has to look for it.
 - **A gate has no time limit.** One that hangs keeps the run waiting.

@@ -68,7 +68,12 @@ async function work(
       name: role,
       agent: claudeAgent(tokens),
       promptFile: join(PROMPTS, `${role}.md`),
-      promptArgs: { ITEM_ID: run.item.id, ITEM_FILE: run.item.file, GATE: run.gate },
+      promptArgs: {
+        ITEM_ID: run.item.id,
+        ITEM_FILE: run.item.file,
+        GATE: run.gate,
+        RULES: readFileSync(join(PROMPTS, "rules.md"), "utf8").trim(),
+      },
       // The variable is for the tests of this repository only.
       idleTimeoutSeconds: Number(process.env["ASF_LOOP_IDLE_TIMEOUT"] ?? IDLE_TIMEOUT_SECONDS),
       logging: { type: "file", path: log, timestamps: true },

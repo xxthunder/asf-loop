@@ -184,6 +184,9 @@ command cannot know:
 
 The delivery `fast-forward` is known, but not supported yet.
 
+The agents also get [general rules for building](prompts/rules.md), such as test-first and code in
+English. The rules of your repository, and the way its code and tests are already written, come first.
+
 ## License
 
 [MIT](LICENSE)

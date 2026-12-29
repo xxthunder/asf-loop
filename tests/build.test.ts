@@ -85,6 +85,23 @@ test("each agent gets a prompt of its own, which names the item, its file and th
   assert.notEqual(target.prompt("tester"), target.prompt("implementer"));
 });
 
+test("each agent gets the rules for building, whole and as they are written", (t) => {
+  // Arrange
+  const rules = read(import.meta.dirname, "..", "prompts", "rules.md").trim();
+  const target = new Target(t);
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  assert.notEqual(rules, "");
+  for (const role of ["tester", "implementer"] as const) {
+    assert.ok(target.prompt(role).includes(rules), `the prompt of the ${role} does not hold the rules`);
+    assert.ok(!target.prompt(role).includes("{{"), `the prompt of the ${role} holds a placeholder`);
+  }
+});
+
 test("the gate can compare its checkout with the default branch of origin", (t) => {
   // Arrange
   const target = new Target(t, {

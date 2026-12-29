@@ -22,7 +22,8 @@ The folders:
   sandbox off with `ASF_LOOP_SANDBOX=off`, except those that look into the real one
   (`network.test.ts`, `sandbox.test.ts`). Where Bubblewrap cannot run, those are skipped,
   but fail on the CI.
-- `prompts/`: the prompt of each agent, a file of its own.
+- `prompts/`: the prompt of each agent, a file of its own, and `rules.md`, the author's rules for building,
+  which every agent gets. Its [README](prompts/README.md) names the source of what is borrowed.
 - `vendor/xxthunder-agentic-skills`: a submodule, for its `backlog.py` and `host.py`. The command runs
   that copy, which no agent works in.
 
