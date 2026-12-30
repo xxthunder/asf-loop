@@ -49,10 +49,15 @@ What a later task has to know about an earlier one reaches it through notes: eac
 - [ ] The story is delivered as one commit whose message describes the whole change
 - [ ] The full gate has the last word on exactly what is delivered, also where every task gate was green
 - [ ] The review log names the task of each round, dispute and undone change
+- [ ] The tester and the implementer of each task get the general rubric and the name of the repository's rubric, as the reviewer does; a story without the chapter `## Tasks` is no exception
 
 ## Scope decisions
 
 Decided by the author on 2026-12-29: the task loop, `Tests: none`, the task gate, the limits per task, the notes between the tasks; see the parent.
+
+Decided by the author on 2026-12-30:
+
+- **The tester and the implementer get the rubrics too.** Until now only the reviewer has them. In the UAT of [ASFL-001e](asfl-001e.md), both findings came from the repository's rubric, which nobody had named to the implementer. In the skill `closed-loop` the rubrics are among the constraints of the plan. This comes before the comparisons with the skill in the parent, or the script would be charged with findings the skill avoids.
 
 Proposed with this story:
 
