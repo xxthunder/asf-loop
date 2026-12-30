@@ -13,7 +13,7 @@ As the author, I want a run that does not start to leave nothing behind, and a d
 
 ## Description
 
-A review of [ASFL-001m](asfl-001m.md) on 2026-12-30, after its code had reached `develop`, found two bugs and four minor points. All six come from reading the code; none was reproduced yet.
+A review of [ASFL-001m](asfl-001m.md) on 2026-12-30, after its code had reached `develop`, found two bugs and four minor points. All six come from reading the code. The first one was reproduced on the same day, the others were not yet.
 
 ### Bugs
 
@@ -40,6 +40,7 @@ A review of [ASFL-001m](asfl-001m.md) on 2026-12-30, after its code had reached 
 ## Technical notes
 
 - Bug 1: `openDevContainer` in `src/dev-container.ts` calls `handBackFiles` after `createContainer` and after the check for git. The remover finds the container by its label, so it could give the files back itself before each removal. `removeWork` in `src/start.ts` throws inside the `catch` and so replaces the first error.
+- Bug 1, reproduced with Docker running as root: the image `node:24-bookworm` without a user of its own, and an `onCreateCommand` that creates a folder and ends with exit code 7. The run ended with exit code 2 and the message `not started: error: failed to delete '<worktree>': Permission denied`. The container was gone. The branch and the worktree stayed, with the folder of root in it, and git no longer listed the worktree.
 - Bug 1 did not show before because the trials by hand used rootless Podman, and the tests for a failed or interrupted creation use the user `node`.
 - Bug 2: `findDefinition` in `src/definition.ts` gets the list from `PartialCheckout.list`. `PartialCheckout.bring` already follows links for the rule files.
 - Point 3: the pattern `SECRET` in `src/secrets.ts` is used for the definition and for the check.

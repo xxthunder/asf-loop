@@ -86,6 +86,8 @@ The rebase had no conflict.
 | Locally, with rootless Podman | `npm run check-sandbox` for asf-closed-loop-demo, and without a repository for Bubblewrap | no key, no ssh agent, no push and no token in either |
 | Locally, with rootless Podman | one run on a copy of asf-closed-loop-demo, with stand-ins for the agents | the gate is green on the base. No container was left |
 | Locally, with rootless Podman and Claude | one run on a throwaway repository with a small dev container of its own | one review round, the last gate green. No container was left |
+| UAT, with Docker running as root | `npm run check-sandbox` for asf-closed-loop-demo | exit code 0: no key, no ssh agent, no push and no token |
+| UAT, with Docker running as root and Claude | a run on DEMO-012 of asf-closed-loop-demo | [pull request 14](https://github.com/xxthunder/asf-closed-loop-demo/pull/14) after 19 minutes, one review without findings, the last gate green. The container was gone, the author's own ones were as before, and the token is in no log |
 | Review by an independent agent | one round over the whole change | 5 important and 13 minor findings: 15 fixed, 3 minor ones left as they are. The fixes had no second review |
 
 A gate before the last one was red: one test hung while its container was created. The tool downloads a list from containers.dev without a time limit, and a proxy that does not answer makes it wait for ever. This is reproduced and has a test; whether it was the cause in that gate cannot be shown any more. A start now begins again when the tool says nothing for a minute.
@@ -118,17 +120,19 @@ The start with a repository of 1.2 GB in 12,000 files that do not compress, and 
 
 In the run with Claude the small dev container took 55 s to create, its image included.
 
+In the UAT, on another machine and with Docker, the dev container of asf-closed-loop-demo took 198 s to create, its image already there. Two containers created at the same time before that took 27 and 37 minutes, because each downloads the tools of the repository in full and the network was slow.
+
 ### Your steps
 
-1. Get the change: `git -C ~/dev/xxthunder/asf-loop pull --ff-only`, then `npm --prefix ~/dev/xxthunder/asf-loop ci`
+1. Get the change: `git -C ~/dev/xxthunder/asf-loop pull --ff-only`, `git -C ~/dev/xxthunder/asf-loop submodule update --init`, then `npm --prefix ~/dev/xxthunder/asf-loop ci`
 2. Check the sandbox: `npm --prefix ~/dev/xxthunder/asf-loop run check-sandbox -- ~/dev/xxthunder/asf-closed-loop-demo`. Each line starts with `ok` or `nothing to hide`
 3. Start a run on an open item of asf-closed-loop-demo: `node ~/dev/xxthunder/asf-loop/src/main.ts <ITEM-ID> ~/dev/xxthunder/asf-closed-loop-demo`. This pushes the pull of the item and opens a pull request there
-4. While it runs, `podman ps` shows one more container. After it, that container is gone, and your own one is as before
+4. While it runs, `podman ps` or `docker ps` shows one more container. After it, that container is gone, and your own one is as before
 5. Close ASFL-001m when it holds
 
 ### Open
 
 - Only the beginning of the creation has a time limit. A build or a create command that hangs holds up the run until the author interrupts it.
-- Docker was not tried by hand, only by the tests on the CI, a container with the user root among them. The trials by hand used rootless Podman.
+- With Docker running as root and a container whose user is root, a start that fails in a create command leaves branch and worktree behind. Found by a review and reproduced during the UAT; [ASFL-001n](asfl-001n.md) fixes it, with the other findings of that review.
 - A process that hides from the script can go on after its agent has ended, until the container is removed. The README names it.
 - With `overrideCommand: false`, a start command that has the option `-p` can be changed by the script that stands in for Docker. `-itp` in `runArgs` makes a second run at the same time fail, because the port is in use. Both are rare.
