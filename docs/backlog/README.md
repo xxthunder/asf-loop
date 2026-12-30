@@ -11,12 +11,12 @@
 
 ### Open
 - [ASFL-002 — A run works on macOS too, in the Seatbelt sandbox](asfl-002.md)
-- [ASFL-001m — A run works in the dev container of its repository](asfl-001m.md)
 - [ASFL-001h — A run works through the tasks of a story](asfl-001h.md)
 - [ASFL-001f — A run delivers onto the default branch where the repository says fast-forward](asfl-001f.md)
 - [ASFL-001d — An implementer can dispute a test, and a fresh tester decides](asfl-001d.md)
 
 ### In Progress
+- [ASFL-001m — A run works in the dev container of its repository](asfl-001m.md)
 - [ASFL-001 — One command builds a refined item, ends on the gate and delivers it the way its repository says](asfl-001.md)
 
 ### Done
