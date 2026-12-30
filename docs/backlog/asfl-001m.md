@@ -81,7 +81,7 @@ The rebase had no conflict.
 | Where | What ran | Result |
 | --- | --- | --- |
 | Locally, after the rebase | `scripts/gate`: typecheck and 320 tests | green, none skipped, in about 7.5 minutes. Before this change it took about 4 |
-| CI | `scripts/gate`, with Docker | runs after the push; the result follows here |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52803027820), with Docker, the tests in a container included | green, 320 tests, none skipped, in 5 minutes |
 | Locally, on copies with a fault built in | the tests of this change against 19 faults, such as a container that is not removed | each fault turns at least one test red |
 | Locally, with rootless Podman | `npm run check-sandbox` for asf-closed-loop-demo, and without a repository for Bubblewrap | no key, no ssh agent, no push and no token in either |
 | Locally, with rootless Podman | one run on a copy of asf-closed-loop-demo, with stand-ins for the agents | the gate is green on the base. No container was left |
@@ -129,6 +129,6 @@ In the run with Claude the small dev container took 55 s to create, its image in
 ### Open
 
 - Only the beginning of the creation has a time limit. A build or a create command that hangs holds up the run until the author interrupts it.
-- Docker that runs as root, with a container whose user is root, was not tried by hand. The CI runs the tests with such a Docker.
+- Docker was not tried by hand, only by the tests on the CI, a container with the user root among them. The trials by hand used rootless Podman.
 - A process that hides from the script can go on after its agent has ended, until the container is removed. The README names it.
 - With `overrideCommand: false`, a start command that has the option `-p` can be changed by the script that stands in for Docker. `-itp` in `runArgs` makes a second run at the same time fail, because the port is in use. Both are rare.
