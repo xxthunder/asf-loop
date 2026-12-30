@@ -47,3 +47,59 @@ Decided by the author on 2026-12-30:
 - `reset()` in `src/agent.ts` already does what a gate needs before and after it; the review uses it.
 - The gate judges the folded commit today. In the worktree the history has the commits of tester and implementer instead, with the same files. A gate that reads the history sees this difference.
 - A process an agent left running can still change files while the gate runs. With Bubblewrap each command is a sandbox process of its own. In a container ([ASFL-001m](asfl-001m.md)) such a process can go on living.
+
+## Evidence
+
+### Item
+
+ASFL-001l: [The gate runs in the agents' worktree](asfl-001l.md)
+
+### What changes
+
+All agents and all gates of a run work in one worktree and one sandbox. What the first gate installs or builds is there for every agent and every later gate. No gate copies the repository any more.
+
+Before each gate the script puts the worktree on exactly the commit to judge, as it does after a review, and after the gate it does so again. This also covers repositories nested in each other, files git was told to skip, commits an agent replaced, and read-only folders. When it does not work, the run stops with the reason.
+
+The prompts tell the agents that the dependencies are installed. The [README](../../README.md#usage) names what a gate can no longer notice, such as a file git ignores. [ADR-0007](../adr/0007-the-gate-runs-in-the-agents-worktree.md) has the reasons.
+
+The start now brings `origin/<default branch>` up to date in the author's repository, because agents and gates compare with it.
+
+The rebase had no conflict.
+
+### Tests
+
+| Where | What ran | Result |
+| --- | --- | --- |
+| Locally, after the rebase | `scripts/gate`: typecheck and 260 tests | green, none skipped |
+| Locally, on copies with a fault built in | the tests of this change against six faults, such as a missing reset before the gate | each fault turns at least one test red |
+| Locally, in the real sandbox with Claude | one run of the command on a throwaway repository whose gate installs for 20 seconds | one installation, then seven gates by the script and the agents, none of which installed again. The run ended with a refused pull request, as expected with a folder as the remote |
+| Review by an independent agent | one round over the whole change | 2 important and 10 minor findings, all fixed. The fixes had no second review |
+
+The change was built by hand in one session, not by the closed loop: one agent wrote tests and code, the tests first.
+
+### Measurements
+
+One run each on 2026-12-30, with a repository of 1.2 GB in 12,000 files that do not compress, and as much history. The agents and the gate are stand-ins that take no time, so the numbers show only what the command itself needs.
+
+| | Before | After |
+| --- | --- | --- |
+| Whole run | 52 s | 17.5 s |
+| From the start of the run to the first gate | 26 s | 14 s |
+| From the end of the tester to the start of its gate | 12.3 s | 0.3 s |
+| From the end of the reviewer to the start of the last gate | 11.0 s | 0.5 s |
+| Most space used in the folder for temporary files | 2.4 GB | 1.2 GB |
+| Most space used next to the repository, for worktree and delivery clone | 2.4 GB | 2.4 GB |
+
+Installing and building come on top. Before, each gate did both from the start.
+
+One reset with 200,000 small files takes 0.4 s; before this change it took 2.2 s.
+
+### Your steps
+
+1. UAT on the default branch, with a throwaway repository of your choice.
+2. Close ASFL-001l in the backlog.
+
+### Open
+
+- The start of a run still checks the whole repository out once into the folder for temporary files, to read the item and the rules. That is the 1.2 GB in the table. No follow-up item yet.
+- A process an agent left running can change files while the gate runs. With Bubblewrap each command is a sandbox process of its own. In a container it can go on living: see [ASFL-001m](asfl-001m.md).
