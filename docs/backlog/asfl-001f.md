@@ -13,7 +13,7 @@ As the owner of a repository that lands changes without pull requests, I want th
 
 ## Description
 
-The second way of the parent's section Delivery, beside `pull-request`: fetch, rebase onto the default branch, gate, evidence package into the item, gate again, push without force. The refusal of `fast-forward` from ASFL-001a goes.
+The second way of the parent's section Delivery, beside `pull-request`: fetch, rebase onto the default branch, evidence package into the item, gate, push without force. The refusal of `fast-forward` from ASFL-001a goes.
 
 A conflict of the rebase goes to the implementer, under the same protection as every turn of it. Whether it raises a question of scope, the implementer says with the answer ASFL-001b gave it.
 
@@ -21,7 +21,7 @@ A conflict of the rebase goes to the implementer, under the same protection as e
 
 - [ ] With `fast-forward`, the default branch on the remote gets the work as one commit, without a merge commit and without force; the feature branch never reaches the remote and no pull request is opened
 - [ ] The run exits 0 with the link to the commit
-- [ ] The gate runs after the rebase and again with the evidence package in place; the push happens only when the last run was green on exactly that content
+- [ ] After the rebase the gate runs once, with the evidence package in place; the push happens only when it was green on exactly that commit
 - [ ] The evidence package is the last section `Evidence` of the item, with the sections of the parent one heading level deeper; the item stays In Progress
 - [ ] A default branch that moved during the run is handled: the run fetches, rebases and runs the gate again
 - [ ] After three refused attempts because the default branch moved, the run stops with exit 1 and gives the command that is left to run. A push refused for another reason stops at once
@@ -34,5 +34,9 @@ A conflict of the rebase goes to the implementer, under the same protection as e
 
 Decided by the author on 2026-12-28:
 
-- **At most three attempts to push** when the default branch keeps moving. The parent sets no limit; each attempt costs two gate runs, and a busy branch could keep the run going forever.
+- **At most three attempts to push** when the default branch keeps moving. The parent sets no limit; each attempt costs a gate run, and a busy branch could keep the run going forever.
 - **The two fix rounds at the end of the story count** before and after the rebase together. Those of the tasks are apart.
+
+Decided by the author on 2026-12-30:
+
+- **One gate run after the rebase, not two.** The evidence package is written before the gate and says that the gate is green. That is no guess: a commit with a red gate is never pushed. The package names the command and the result, not the figures of that run, such as the number of tests. The other order, gate, then package, then gate again, ran the whole gate a second time for a change of text.

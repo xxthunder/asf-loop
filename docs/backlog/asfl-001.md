@@ -59,7 +59,7 @@ When the task gate stays green after the tester, the full gate runs too. If that
 ### Delivery
 
 - **`pull-request`**: push the branch and open the pull request. Its body is the evidence package.
-- **`fast-forward`**: fetch, rebase onto the default branch, and run the gate. Add the evidence package to the item as its last section `Evidence`, and run the gate again. Then push to the default branch, without force; the branch itself is not pushed. When the default branch has moved in the meantime, start again from the fetch. The implementer resolves a conflict so that both sides keep their meaning. At the end, worktree and branch are removed.
+- **`fast-forward`**: fetch, and rebase onto the default branch. Add the evidence package to the item as its last section `Evidence`; it names the gate as green, because nothing else is pushed. Run the gate once, on exactly this commit. On green, push to the default branch, without force; the branch itself is not pushed. When the default branch has moved in the meantime, start again from the fetch. The implementer resolves a conflict so that both sides keep their meaning. At the end, worktree and branch are removed.
 
 In both ways the item stays In Progress: closing it after the UAT is the author's step. Whatever else the repository's rules leave to the author after the delivery stands under Your steps in the evidence package. Each way is one part of the script, so a further one can be added without touching the steps before it.
 
