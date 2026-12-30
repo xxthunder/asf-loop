@@ -7,6 +7,8 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+if (process.argv[2] === "--version") process.exit(0);
+
 const root = join(import.meta.dirname, "..");
 const option = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const started = option("--session-id");
@@ -51,6 +53,7 @@ writeFileSync(join(root, `${promptName(turn)}.prompt`), readFileSync(0, "utf8"))
 appendFileSync(join(root, "events"), `${role}\n`);
 print({ type: "system", subtype: "init", session_id: "00000000-0000-4000-8000-000000000000" });
 say(`I am the ${role}.\n`);
+if (agent.saysFirst !== undefined) say(`${agent.saysFirst}\n`);
 // The work shares no stream with this process: it would keep it open after this process was killed.
 const work = spawnSync("sh", ["-e", "-c", agent.work], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
 if (work.status !== 0) {

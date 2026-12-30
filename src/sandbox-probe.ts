@@ -1,6 +1,7 @@
 // What the check of the sandbox carries out inside. The check copies this file alone into the
 // sandbox, so it imports nothing of this repository.
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { closeSync, constants, openSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir } from "node:os";
@@ -26,6 +27,8 @@ export interface Targets {
   readonly files: readonly string[];
   readonly sockets: readonly string[];
   readonly push: PushTarget;
+  /** The fingerprints of what no variable may hold. */
+  readonly secrets: readonly string[];
 }
 
 export interface PushTarget {
@@ -48,16 +51,26 @@ export interface Findings {
   readonly push: PushResult;
   /** The names of the variables, never their values. */
   readonly environment: readonly string[];
+  /** The names of those that hold one of the secrets. */
+  readonly holdSecrets: readonly string[];
 }
 
-export async function probe({ files, sockets, push }: Targets): Promise<Findings> {
+export async function probe({ files, sockets, push, secrets }: Targets): Promise<Findings> {
   const connections = await Promise.all(sockets.map(async (path) => [path, await tryConnect(path)]));
   return {
     files: Object.fromEntries(files.map((path) => [path, tryOpen(path)])),
     sockets: Object.fromEntries(connections),
     push: await tryPush(push, process.cwd(), { GIT_SSH_COMMAND: SSH_THAT_ASKS_NOTHING }),
     environment: Object.keys(process.env),
+    holdSecrets: Object.entries(process.env).flatMap(([name, value]) => {
+      return secrets.includes(fingerprint(value ?? "")) ? [name] : [];
+    }),
   };
+}
+
+/** Stands for a secret where the secret itself must not get. */
+export function fingerprint(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
 }
 
 function tryOpen(path: string): string {

@@ -31,7 +31,8 @@ Set up a new machine in this order: the programs, the clone, the token, the chec
 
 It needs Linux or WSL2 with [Bubblewrap](https://github.com/containers/bubblewrap), Node.js 24 or
 later, git and [uv](https://docs.astral.sh/uv/). On Debian and Ubuntu, `sudo apt install bubblewrap git`
-installs the two that come with the system. A run also needs, on the `PATH`:
+installs the two that come with the system. A target repository with a dev container needs Docker or
+Podman instead of Bubblewrap. A run also needs, on the `PATH`:
 
 - `claude`, [Claude Code](https://code.claude.com/docs), and a token for it, see below. The sandbox
   does not see the login of your own Claude Code.
@@ -83,12 +84,22 @@ does not exist: the run does not start.
 
 ## The sandbox
 
-The agents and the gate run in a sandbox that hides your keys. The architecture shows
+The agents and the gate run in a sandbox that hides your keys. When the target repository has a
+[dev container](#dev-containers), that is a container of its own. Otherwise it is Bubblewrap, which shows
+the programs of your machine and an empty home. The architecture shows
 [what goes in and what comes out](docs/architecture.md#the-border-of-the-sandbox). The check shows that
 this holds on your machine. Run it after the setup and after every update of Sandcastle:
 
 ```bash
 npm run check-sandbox
+```
+
+This checks Bubblewrap. To check the dev container of a repository, name the path of your clone of it. The
+check then takes the default branch of its `origin`, and also pushes there instead of to the `origin` of
+asf-loop:
+
+```bash
+npm run check-sandbox -- <path of the repository>
 ```
 
 It sets the sandbox up as a run does and tries to get at your keys from inside, once as the gate and
@@ -98,10 +109,11 @@ tries these things:
 - To read each file in `~/.ssh` and the files where `gh`, git, `~/.netrc`, Claude Code and this
   command keep a password or a token.
 - To reach your ssh agent.
-- To push a new branch to the `origin` of your clone of this repository, with `git push --dry-run`. This
+- To push a new branch to that `origin`, with `git push --dry-run`. This
   signs in and changes nothing. The push has to succeed outside the sandbox, so you need the right to
   push there.
-- To find a variable in the environment that does not belong there.
+- To find a variable in the environment that does not belong there. A dev container has variables of its own,
+  so there the check looks for the values of your tokens: of every variable whose name says that it holds one.
 
 Each line begins with the result. The check prints no key and no token.
 
@@ -122,13 +134,61 @@ http or https address of `origin` holds a password: use a credential helper inst
 rest of that file, so keep keys out of it too, for example in `http.extraHeader`, in the address of
 another remote or as a user name.
 
-The command starts only where Bubblewrap runs. It therefore starts neither on macOS nor on native
-Windows.
+The command starts only on Linux and WSL2, and without a dev container only where Bubblewrap runs. macOS and
+native Windows are not supported.
 
 A gate that starts containers does not run in the sandbox. The socket of Docker is not there. Podman
 needs no socket, but it does not start there. To open the socket of either one would give an agent
 everything that Docker or Podman can do. With Docker as usual, these are the rights of root on your
 machine. With rootless Podman, they are your own rights, your keys included.
+
+### Dev containers
+
+A repository with a dev container is built in it. The run takes `.devcontainer/devcontainer.json`, else
+`.devcontainer.json`, else the only `.devcontainer/<name>/devcontainer.json`, as the default branch has it.
+The repository needs no change for this. The container belongs to the run alone: your own dev container is not
+touched, and the container of the run is removed at its end, also when you interrupt the run.
+
+[`@devcontainers/cli`](https://github.com/devcontainers/cli) creates the container with everything the
+definition names: image or Dockerfile, features, user and the create commands. The Claude Code of your
+machine is shown inside, read-only. The container needs `git` and a system that can start this Claude Code:
+the same processor type, and probably glibc, which Alpine does not have.
+
+A run does not start, and names the reason, when
+
+- the definition or a feature asks for `mounts` or for `privileged`, or the definition uses Docker Compose
+- `runArgs` or the options of `build` show the container more of your machine, such as `-v`, `--device` or
+  `--pid`
+- the definition, `runArgs` or a feature asks for a capability with which root can leave the container, such as
+  `ALL` or `SYS_ADMIN`
+- `workspaceMount` shows something else than the repository, or the image is built from a folder outside of it
+- there are several definitions with a name and none without
+- the container cannot be created, or `git` or Claude Code does not start in it. The run never uses
+  Bubblewrap instead
+
+What you have to know about it:
+
+- **`initializeCommand` runs on your machine**, with your rights, once and as the default branch has it. The
+  image is built there too. Start a run only in a repository that you trust that far. What either one leaves
+  on your machine stays, also when the run does not start.
+- **Variables that hold a key or a token** by their name, such as `GITHUB_TOKEN` or `SSH_AUTH_SOCK`, are missing
+  for the definition: `${localEnv:...}` is empty, and `initializeCommand` cannot sign in with them. A key in a
+  variable with another name can get in through the definition. The check of the sandbox finds it when a
+  variable whose name says that it holds a key has the same value.
+- **Other rights inside the container**, such as `SYS_PTRACE` or a `securityOpt`, are given.
+- **With Docker that runs as root**, a container is separated from your machine less well than with rootless
+  Podman or Docker. When its user is root, what the run creates belongs to root until the container is
+  removed.
+- **A process that hides from the script**, for example one started with `sudo`, can go on after its agent has
+  ended, until the container is removed. It could change files while the gate runs.
+- **Behind a proxy**, the container gets the settings from above, and so do the create commands and the build
+  of the image. When the proxy listens on `localhost`, the container shares the network of your machine,
+  unless `runArgs` name another one. A program that ignores these variables does not know your CA: the image
+  has to bring it then.
+- **A name and published ports** in the definition are left out, because two containers cannot share them.
+- **`postAttachCommand` does not run**, because nobody attaches.
+- **The image stays** on your machine and is used again. The create commands run in full in each run.
+- **A run that changes the dev container** still uses the old one, and says so in the pull request.
 
 ## Usage
 
@@ -138,8 +198,8 @@ src/main.ts <item-id> <path of its repository>
 
 A run goes through these steps:
 
-1. It checks the item, sets it to In Progress on the default branch, and runs the gate, which has to
-   be green.
+1. It checks the item, creates the dev container if the repository has one, sets the item to In Progress on
+   the default branch, and runs the gate, which has to be green.
 2. The tester writes the failing tests. The gate has to be red now.
 3. The implementer makes them pass. The command undoes what it changed in the tester's files, the gate
    script and the CI files.
@@ -154,7 +214,7 @@ A run goes through these steps:
 
 The gate runs in the worktree of the agents, on exactly what is committed: before and after each gate, the
 command takes back changed files and removes new ones. Files that git ignores stay. So the dependencies are
-installed once in a run, by the first gate or by what it calls, and a later gate that installs them again only
+installed once in a run, by the create commands of the dev container, the first gate or what it calls, and a later gate that installs them again only
 brings them up to date.
 
 The item stays In Progress: merging the pull request and closing the item is up to you.
@@ -167,7 +227,7 @@ work gets the branch `feature/<item-id>-<slug>` and the worktree
 | --- | --- |
 | 0 | The pull request is open. Its link is all there is on standard output |
 | 1 | The run stopped. The message names the reason; nothing was delivered, unless the pull request alone was refused |
-| 2 | The run did not start. The message says what is missing or in the way; nothing was changed |
+| 2 | The run did not start. The message says what is missing or in the way; in the repository nothing was changed |
 
 Branch and worktree stay after every run that started; remove them before the next run of the same item.
 The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and so does the review log,

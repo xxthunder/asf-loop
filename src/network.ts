@@ -2,7 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 
 const PROXY_ADDRESSES = ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"];
 const EXCEPTIONS = ["NO_PROXY", "no_proxy"];
-const CERTIFICATE_PATHS = [
+export const CERTIFICATE_PATHS = [
   "NODE_EXTRA_CA_CERTS",
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
@@ -11,6 +11,11 @@ const CERTIFICATE_PATHS = [
   "PIP_CERT",
   "GIT_SSL_CAINFO",
 ];
+
+/** Whether a proxy listens on this machine alone, so that only something in its network reaches it. */
+export function hasLocalProxy(env: Readonly<Record<string, string>>): boolean {
+  return PROXY_ADDRESSES.some((name) => /^(?:\w+:\/\/)?(?:localhost|127\.|\[::1\])/i.test(env[name] ?? ""));
+}
 
 /**
  * What the sandbox needs to reach the network from this machine: the variables that are set, and the

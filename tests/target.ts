@@ -1,7 +1,7 @@
 // A throwaway target repository with a local bare remote, and the command run against it with fakes
 // for Claude Code and the GitHub CLI. The tests look only at what a run leaves behind.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
@@ -13,7 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -23,6 +23,8 @@ const FAKES = join(import.meta.dirname, "fakes");
 const ROOT = "@root@";
 /** Far more than a run takes: only one that would never end reaches it, and fails its test. */
 const RUN_TIMEOUT_MS = 120_000;
+/** The same for a run that creates a dev container. */
+const CONTAINER_RUN_TIMEOUT_MS = 400_000;
 
 export const GREEN = "#!/bin/sh\nexit 0\n";
 
@@ -57,6 +59,38 @@ export const WITHOUT_BUBBLEWRAP =
   process.env["CI"] || spawnSync("bwrap", ["--ro-bind", "/", "/", "true"]).status === 0
     ? false
     : "Bubblewrap cannot run here";
+
+/** What the dev containers of the tests are made of: it has git, Node.js for the fake of Claude Code, and a user. */
+const IMAGE = "docker.io/library/node:24-bookworm";
+/**
+ * A definition the tests build on; its user is not root. The tool gives this user, 1000 in the image, the number
+ * of the author, which takes half a minute even where both are the same.
+ */
+export const DEFINITION = { image: IMAGE, remoteUser: "node", updateRemoteUserUID: process.getuid?.() !== 1000 };
+export const DEFINITION_FILE = ".devcontainer/devcontainer.json";
+
+/** The program for containers on this machine, the one the command takes; undefined where none works. */
+export const ENGINE = ["docker", "podman"].find((name) => spawnSync(name, ["info"]).status === 0);
+
+/** Why a test that needs a container is skipped; `false` where one can be created, and always on a CI. */
+export const WITHOUT_CONTAINERS =
+  process.env["CI"] || ENGINE !== undefined ? false : "neither Docker nor Podman can run here";
+
+let hasImage = false;
+
+/** Gets the image before the first run, whose time limit a download would count against. */
+function requireImage(): void {
+  if (hasImage || ENGINE === undefined) return;
+  if (spawnSync(ENGINE, ["image", "inspect", IMAGE]).status !== 0) engine("pull", "--quiet", IMAGE);
+  hasImage = true;
+}
+
+/** What the program for containers prints. */
+export function engine(...args: string[]): string {
+  const { status, stdout, stderr } = spawnSync(ENGINE ?? "docker", args, { encoding: "utf8" });
+  if (status !== 0) throw new Error(`${ENGINE} ${args.join(" ")}: ${stderr}`);
+  return stdout.trim();
+}
 
 /** Where uv keeps what it has, asked before HOME moves, so that a run downloads nothing again. */
 const UV_FOLDERS = {
@@ -99,6 +133,8 @@ export type Role = "tester" | "implementer" | "reviewer";
 export interface Agent {
   /** The shell script it runs in the worktree. */
   readonly work: string;
+  /** What it says before the work. */
+  readonly saysFirst?: string;
   /** The text it ends with. */
   readonly says: string;
   readonly exitCode?: number;
@@ -143,6 +179,11 @@ export interface TargetOptions {
     /** What the reviewer does in its further turns. Without an entry it finds nothing. */
     readonly rereviews?: readonly Partial<Agent>[];
   };
+  /**
+   * The definition of a dev container, for a run in a real one. What the fakes and the gate note there, they
+   * note in the git directory of the repository, because a container shows nothing else of the root.
+   */
+  readonly devContainer?: Readonly<Record<string, unknown>>;
   /** The URL of origin instead of the path of the remote: a repository at github.com, over ssh. */
   readonly github?: `git@github.com:${string}`;
 }
@@ -165,23 +206,35 @@ export class Target {
   readonly root: string;
   readonly repo: string;
   readonly remote: string;
+  /** Where the fakes, the gate and the agents note what they did: what `@root@` stands for. */
+  readonly notes: string;
   readonly #env: NodeJS.ProcessEnv;
+  readonly #inContainer: boolean;
 
   constructor(t: TestContext, options: TargetOptions = {}) {
+    const inContainer = options.devContainer !== undefined;
+    this.#inContainer = inContainer;
+    if (inContainer) requireImage();
     this.root = mkdtempSync(join(tmpdir(), "asf-loop-test-"));
     t.after(() => {
+      // A failed test can leave one, and what removes it cannot work once this folder is gone.
+      const left = inContainer && ENGINE !== undefined ? this.containers() : [];
+      if (left.length > 0) spawnSync(ENGINE ?? "docker", ["rm", "--force", "--volumes", ...left]);
       // A gate can leave folders that cannot be emptied as they are.
       spawnSync("chmod", ["-R", "u+rwX", this.root]);
       rmSync(this.root, { recursive: true, force: true });
     });
     this.repo = join(this.root, "target");
     this.remote = join(this.root, "remote.git");
+    this.notes = inContainer ? join(this.repo, ".git", "notes") : this.root;
     const gitConfig = join(this.root, "gitconfig");
     writeFileSync(gitConfig, "[user]\n\tname = Test\n\temail = test@example.com\n");
     const home = join(this.root, "home");
     mkdirSync(home);
     const machine = { ...process.env };
-    for (const name of MACHINE_VARIABLES) delete machine[name];
+    // The tool for dev containers needs the network, and so the settings of this machine for it.
+    const dropped = inContainer ? MACHINE_VARIABLES.filter((name) => !NETWORK_VARIABLES.includes(name)) : MACHINE_VARIABLES;
+    for (const name of dropped) delete machine[name];
     this.#env = {
       ...machine,
       ...UV_FOLDERS,
@@ -189,7 +242,9 @@ export class Target {
       CLAUDE_CODE_OAUTH_TOKEN: TOKEN_FROM_ENV,
       GIT_CONFIG_GLOBAL: gitConfig,
       GIT_CONFIG_NOSYSTEM: "1",
-      ASF_LOOP_SANDBOX: "off",
+      ASF_LOOP_SANDBOX: inContainer ? "" : "off",
+      // Podman looks for its images below HOME, unless this says where they are.
+      ...(inContainer ? { XDG_DATA_HOME: process.env["XDG_DATA_HOME"] ?? join(homedir(), ".local", "share") } : {}),
       PATH: `${join(this.root, "fakes")}:${process.env["PATH"]}`,
     };
     cpSync(FAKES, join(this.root, "fakes"), { recursive: true });
@@ -207,9 +262,17 @@ export class Target {
         further: FURTHER_TURNS.map((index) => ({ ...AGENTS.reviewer, ...options.agents?.rereviews?.[index] })),
       },
     };
-    writeFileSync(join(this.root, "agents.json"), this.fill(JSON.stringify(agents)));
     this.#sh("git", ["init", "-q", "--bare", "-b", "develop", this.remote]);
     this.#sh("git", ["init", "-q", "-b", "develop", this.repo]);
+    mkdirSync(this.notes, { recursive: true });
+    writeFileSync(join(this.notes, "agents.json"), this.fill(JSON.stringify(agents)));
+    if (inContainer) {
+      this.write(DEFINITION_FILE, JSON.stringify(options.devContainer));
+      // The container shows this program alone, at another path.
+      const claude = join(this.root, "fakes", "claude");
+      const here = 'join(import.meta.dirname, "..")';
+      writeFileSync(claude, read(claude).replace(here, JSON.stringify(this.notes)));
+    }
     this.git("remote", "add", "origin", options.github ?? this.remote);
     if (options.github !== undefined) this.#serveAsGithub(options.github);
     this.#writeBacklog(options.items ?? [{ id: "ABC-001" }]);
@@ -235,9 +298,9 @@ export class Target {
     return join(`${this.repo}.worktrees`, id.toLowerCase());
   }
 
-  /** The text with the path of the root in place of `@root@`. */
+  /** The text with the path of the notes in place of `@root@`: the root itself without a dev container. */
   fill(text: string): string {
-    return text.replaceAll(ROOT, this.root);
+    return text.replaceAll(ROOT, this.notes);
   }
 
   write(path: string, content: string): void {
@@ -277,22 +340,22 @@ export class Target {
 
   /** The verdicts of the default gate and the agents that started, in their order. */
   events(): string[] {
-    return this.#lines("events");
+    return this.#lines(join(this.notes, "events"));
   }
 
   /** The prompt an agent got: in its first turn, or in a further one, counted from 1. */
   prompt(role: Role, further?: number): string {
-    return read(this.root, `${further === undefined ? role : `${role}-${further}`}.prompt`);
+    return read(this.notes, `${further === undefined ? role : `${role}-${further}`}.prompt`);
   }
 
   /** Who had a turn in the session a further turn of an agent resumed, before that turn. */
   resumedSession(role: Role, further: number): string {
-    return read(this.root, `${role}-${further}.history`);
+    return read(this.notes, `${role}-${further}.history`);
   }
 
   /** The pull requests the GitHub CLI was asked to open, the refused ones too. */
   pullRequests(): PullRequest[] {
-    return this.#lines("gh.jsonl")
+    return this.#lines(join(this.root, "gh.jsonl"))
       .map((line): { args: string[]; body: string } => JSON.parse(line))
       .filter(({ args }) => args[0] === "pr" && args[1] === "create")
       .map(({ args, body }) => {
@@ -336,11 +399,36 @@ export class Target {
       worktrees: this.git("worktree", "list", "--porcelain"),
       files: this.git("status", "--porcelain"),
       worktreesFolder: existsSync(`${this.repo}.worktrees`),
+      containers: this.#inContainer && ENGINE !== undefined ? this.containers() : [],
     };
   }
 
   run(args: readonly string[], env: NodeJS.ProcessEnv = {}): Outcome {
     return this.#outcome(process.execPath, [MAIN, ...args], env);
+  }
+
+  /** Starts the command and does not wait for its end. */
+  start(args: readonly string[], env: NodeJS.ProcessEnv = {}, cwd = this.root): ChildProcess {
+    return spawn(process.execPath, [MAIN, ...args], {
+      cwd,
+      env: { ...this.#env, ...env },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+  }
+
+  /** The containers there are for a worktree of this target, running or not. */
+  containers(): string[] {
+    const all = engine("ps", "--all", "--quiet", "--no-trunc").split("\n").filter(Boolean);
+    if (all.length === 0) return [];
+    // Not with `engine`: it fails when one of another test is gone by now, but still prints the others.
+    const format = "{{.Id}} {{json .Mounts}} {{json .Config.Labels}}";
+    const { stdout } = spawnSync(ENGINE ?? "docker", ["inspect", "--format", format, ...all], { encoding: "utf8" });
+    return stdout.split("\n").filter((line) => line.includes(this.root)).map((line) => line.split(" ")[0] ?? "");
+  }
+
+  /** Puts a shell script in front of a program on the PATH of the command. */
+  wrap(program: string, script: string): void {
+    writeFileSync(join(this.root, "fakes", program), `#!/bin/sh\n${this.fill(script)}\n`, { mode: 0o755 });
   }
 
   /** Runs a line the command printed, as the author does: in a shell that is somewhere else. */
@@ -353,7 +441,7 @@ export class Target {
       encoding: "utf8",
       cwd: this.root,
       env: { ...this.#env, ...env },
-      timeout: RUN_TIMEOUT_MS,
+      timeout: this.#inContainer ? CONTAINER_RUN_TIMEOUT_MS : RUN_TIMEOUT_MS,
     });
     return { exitCode: result.status, stdout: result.stdout, output: result.stdout + result.stderr };
   }
@@ -366,8 +454,7 @@ export class Target {
   }
 
   /** The lines of a file the fakes write to; none before their first one. */
-  #lines(file: string): string[] {
-    const path = join(this.root, file);
+  #lines(path: string): string[] {
     return existsSync(path) ? read(path).trimEnd().split("\n") : [];
   }
 
@@ -457,4 +544,19 @@ export function reviewLogSections(outcome: Outcome, heading: RegExp): string[] {
 export function assertNothingDelivered(target: Target): void {
   assert.deepEqual(target.remoteBranches(), ["develop"]);
   assert.deepEqual(target.pullRequests(), []);
+}
+
+/** A run that does not start because of its dev container. */
+export function refusesDefinition(
+  name: string,
+  devContainer: Readonly<Record<string, unknown>>,
+  reason: RegExp,
+  files: Readonly<Record<string, string>> = {},
+): void {
+  if (WITHOUT_CONTAINERS) {
+    test(`a run does not start ${name}`, { skip: WITHOUT_CONTAINERS }, () => {});
+    return;
+  }
+  const options = { devContainer, files: { "scripts/gate": gate(), ...files } };
+  refuses(name, options, "ABC-001", new RegExp(`^not started: .*${reason.source}`, "m"));
 }

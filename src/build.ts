@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import type { Sandbox, SandboxProvider } from "@ai-hero/sandcastle";
+import type { Sandbox } from "@ai-hero/sandcastle";
 import { reset, restore, runAgent, type Turn } from "./agent.ts";
 import type { DeliveryClone } from "./clone.ts";
 import { reason } from "./exec.ts";
@@ -15,7 +15,6 @@ import {
 } from "./prompts.ts";
 import { protectedChanges } from "./protection.ts";
 import { type Entry, REVIEW_LOG, ReviewLog } from "./review-log.ts";
-import { openSandbox } from "./sandbox.ts";
 import type { Run } from "./start.ts";
 import { shortPathLine } from "./text.ts";
 import { masked } from "./token.ts";
@@ -54,13 +53,11 @@ export async function build(
   run: Run,
   clone: DeliveryClone,
   logs: string,
-  provider: SandboxProvider,
+  sandbox: Sandbox,
   tokens: Record<string, string>,
 ): Promise<Built> {
-  // One sandbox for all agents and gates, opened before the first agent starts: Sandcastle reads settings
-  // from the worktree when it opens one, a further turn needs the session of the turn before, and what the
+  // One sandbox for all agents and gates: a further turn needs the session of the turn before, and what the
   // first gate installs is there for everything after it.
-  await using sandbox = await openSandbox(run.worktree, provider);
   const gate = async (commit: string): Promise<GateResult> => {
     // Before, so that nothing uncommitted makes it green; after, so that no agent takes over what it left.
     await putOn(commit, run, clone, sandbox, "the worktree could not be prepared for the gate");

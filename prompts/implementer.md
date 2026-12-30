@@ -36,6 +36,9 @@ The dependencies of the repository are installed, as far as the gate or the envi
 install them from the start again. When your change adds or changes one, declare it where the repository
 declares its dependencies, and then install with the repository's own command.
 
+You work in the environment as it was before your change. When your change alters the dev container of the
+repository, neither you nor the gate can test that part here: report it as a doubt.
+
 ## Check your own work
 
 Before you run the gate, read your whole diff: everything that changed since the tester's last commit. Check:

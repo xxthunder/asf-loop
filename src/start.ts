@@ -1,11 +1,15 @@
-import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Sandbox } from "@ai-hero/sandcastle";
 import { BACKLOG, type Item, readItem, startItem } from "./backlog.ts";
+import { PartialCheckout } from "./checkout.ts";
+import { DEFINITION_PLACES } from "./definition.ts";
+import { findProgram } from "./dev-container.ts";
 import { git } from "./exec.ts";
-import { remove, removeIfEmpty } from "./files.ts";
+import { removeIfEmpty } from "./files.ts";
 import { readGeneralRubric } from "./rubric.ts";
-import { readDelivery, readGate, readRubric } from "./rules.ts";
+import { readDelivery, readGate, readRubric, RULE_PATHS } from "./rules.ts";
+import { chooseSandbox, type Opened } from "./run-sandbox.ts";
 
 /** What the steps after the start work with. */
 export interface Run {
@@ -24,42 +28,61 @@ export interface Run {
   /** The text of the rubric for every repository. */
   readonly generalRubric: string;
   readonly delivery: ReturnType<typeof readDelivery>;
+  /** The files that say what the dev container of the run is; none where the run has no dev container. */
+  readonly containerFiles: readonly string[];
+}
+
+export interface Started {
+  readonly run: Run;
+  /**
+   * The one of all agents and gates, opened before the first agent starts: Sandcastle and the tool for dev
+   * containers read settings from the worktree when they open one.
+   */
+  readonly sandbox: Sandbox;
 }
 
 /**
- * The steps Check and Pull, and the branch and worktree of the step Base. The push of the pull comes
+ * The steps Check and Pull, and the branch, worktree and sandbox of the step Base. The push of the pull comes
  * last, so that whatever fails here leaves the item, the branches and the remote as they were.
  */
-export function start(itemId: string, repoPath: string): Run {
+export async function start(itemId: string, repoPath: string, signal: AbortSignal): Promise<Started> {
   const repo = git(repoPath, "rev-parse", "--show-toplevel");
   const originUrl = git(repo, "remote", "get-url", "origin");
   refusePassword(repo);
   const { defaultBranch, tip } = readRemote(repo);
   git(repo, "fetch", "--quiet", "--no-tags", "origin", defaultBranch);
-  return inCheckout(repo, tip, (checkout) => {
+  return PartialCheckout.use(repo, tip, async (partial) => {
+    for (const path of [BACKLOG, ...RULE_PATHS]) partial.bring(path);
+    const checkout = partial.dir;
     const item = readItem(checkout, itemId);
     const gate = readGate(checkout);
-    const rubricFile = readRubric(checkout);
+    const rubricFile = readRubric(checkout, (path) => partial.bring(path));
     const generalRubric = readGeneralRubric();
     const delivery = readDelivery(checkout);
     const branch = `feature/${item.id}-${slug(item.title)}`;
     const worktree = join(`${repo}.worktrees`, item.id.toLowerCase());
     refuseLeftovers(repo, item.id, worktree);
+    const programs = () => ({ claude: findProgram("claude") });
+    const open = chooseSandbox(worktree, partial.list(...DEFINITION_PLACES), programs, signal);
     if (item.status === "Open") commitPull(checkout, item);
-    const base = git(checkout, "rev-parse", "HEAD");
+    let base = git(checkout, "rev-parse", "HEAD");
     // Agents and gate compare with it, and the author's repository need not track the default branch.
-    const tracking = `refs/remotes/origin/${defaultBranch}`;
-    git(repo, "update-ref", tracking, tip);
+    git(repo, "update-ref", trackingRef(defaultBranch), tip);
+    let opened: Opened | undefined;
+    // Before the rest, because it fails when another start of the same item was faster. What is there is not
+    // the work of this start then.
+    git(repo, "branch", "--no-track", branch, base);
     try {
-      git(repo, "worktree", "add", "--quiet", "--no-track", "-b", branch, worktree, base);
-      git(repo, "update-ref", tracking, base);
-      if (base !== tip) git(repo, "push", "--quiet", "origin", `${base}:refs/heads/${defaultBranch}`);
+      git(repo, "worktree", "add", "--quiet", worktree, branch);
+      opened = await open();
+      signal.throwIfAborted();
+      if (base !== tip) base = await pushPull(repo, item, { defaultBranch, tip }, base, worktree);
     } catch (error) {
+      await opened?.sandbox.close();
       removeWork(repo, branch, worktree);
-      git(repo, "update-ref", tracking, tip);
       throw error;
     }
-    return {
+    const run = {
       repo,
       originUrl,
       defaultBranch,
@@ -71,7 +94,9 @@ export function start(itemId: string, repoPath: string): Run {
       rubricFile,
       generalRubric,
       delivery,
+      containerFiles: opened.containerFiles,
     };
+    return { run, sandbox: opened.sandbox };
   });
 }
 
@@ -92,8 +117,17 @@ function refusePassword(repo: string): void {
   }
 }
 
+function trackingRef(branch: string): string {
+  return `refs/remotes/origin/${branch}`;
+}
+
+interface Remote {
+  readonly defaultBranch: string;
+  readonly tip: string;
+}
+
 /** Asks the remote itself: the local copy of its default branch can be missing or out of date. */
-function readRemote(repo: string): { defaultBranch: string; tip: string } {
+function readRemote(repo: string): Remote {
   const answer = git(repo, "ls-remote", "--symref", "origin", "HEAD");
   const defaultBranch = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(answer)?.[1];
   const tip = /^([0-9a-f]+)\tHEAD$/m.exec(answer)?.[1];
@@ -116,29 +150,45 @@ function firstLine(text: string): string {
   return text.split("\n", 1)[0] ?? "";
 }
 
-/** Gives `use` a temporary checkout of a commit, so that the author's own one stays untouched. */
-function inCheckout<T>(repo: string, commit: string, use: (checkout: string) => T): T {
-  const folder = mkdtempSync(join(tmpdir(), "asf-loop-"));
-  const checkout = join(folder, "checkout");
-  try {
-    git(repo, "worktree", "add", "--quiet", "--detach", checkout, commit);
-    try {
-      return use(checkout);
-    } finally {
-      git(repo, "worktree", "remove", "--force", checkout);
-    }
-  } finally {
-    remove(folder);
-  }
-}
-
 function commitPull(checkout: string, item: Item): void {
   startItem(checkout, item.id);
   git(checkout, "add", "--", BACKLOG);
   git(checkout, "commit", "--quiet", "--message", `docs(backlog): pull ${item.id}`);
 }
 
-/** Takes back what a start created before it failed; git can have created the branch alone. */
+/**
+ * Pushes the pull and returns its commit. A dev container takes its time, and another run can have pushed the pull
+ * of its item meanwhile. Then the pull is made again on top of that, for the worktree too. After any other change
+ * what was read at the start may be out of date, so the run does not start.
+ */
+async function pushPull(repo: string, item: Item, read: Remote, pull: string, worktree: string): Promise<string> {
+  const tracking = trackingRef(read.defaultBranch);
+  // Before the push, so that a failure here leaves the remote as it was.
+  git(repo, "update-ref", tracking, pull);
+  try {
+    git(repo, "push", "--quiet", "origin", `${pull}:refs/heads/${read.defaultBranch}`);
+    return pull;
+  } catch (error) {
+    git(repo, "update-ref", tracking, read.tip);
+    const now = readRemote(repo);
+    if (now.tip === read.tip) throw error;
+    git(repo, "fetch", "--quiet", "--no-tags", "origin", now.tip);
+    git(repo, "update-ref", tracking, now.tip);
+    const changed = git(repo, "diff", "--no-renames", "--name-only", "-z", read.tip, now.tip).split("\0").filter(Boolean);
+    if (changed.some((path) => path === item.file || !path.startsWith(`${BACKLOG}/`))) {
+      throw new Error(`the default branch ${read.defaultBranch} changed during the start: start the run again`);
+    }
+    const again = await PartialCheckout.use(repo, now.tip, async (partial) => {
+      partial.bring(BACKLOG);
+      commitPull(partial.dir, item);
+      return git(partial.dir, "rev-parse", "HEAD");
+    });
+    git(worktree, "reset", "--quiet", "--hard", again);
+    return pushPull(repo, item, now, again, worktree);
+  }
+}
+
+/** Takes back what a start created before it failed; that can be the branch alone. */
 function removeWork(repo: string, branch: string, worktree: string): void {
   if (existsSync(worktree)) {
     git(repo, "worktree", "remove", "--force", worktree);

@@ -30,8 +30,8 @@ scripts/gate
 ```
 
 The gate installs the dependencies, checks the types and runs the tests. It has to be green before you
-start. Where Bubblewrap cannot run, the tests that look into the real sandbox are skipped. The CI runs
-them for your pull request.
+start. Where Bubblewrap cannot run, the tests that look into the real sandbox are skipped. Where neither Docker
+nor Podman runs, those of the dev container are. The CI runs them for your pull request.
 
 ## Make the change
 

@@ -5,15 +5,19 @@ import { bwrap } from "@ai-hero/sandcastle/sandboxes/bwrap";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
 import { networkSettings } from "./network.ts";
 
+/** Whether there is no sandbox at all, for the tests of this repository only. */
+export function isSwitchedOff(): boolean {
+  return process.env["ASF_LOOP_SANDBOX"] === "off";
+}
+
 /**
- * The sandbox agents and the gate run in. Throws where Bubblewrap cannot run, and on network
- * settings that cannot go in.
+ * The sandbox agents and the gate run in where the repository has no dev container. Throws where Bubblewrap
+ * cannot run, and on network settings that cannot go in.
  */
 export function sandboxProvider(): SandboxProvider {
   // Before the switch, so that a refusal does not depend on the sandbox.
   const { env, files } = networkSettings();
-  // For the tests of this repository only.
-  if (process.env["ASF_LOOP_SANDBOX"] === "off") return noSandbox();
+  if (isSwitchedOff()) return noSandbox();
   const mounts = files.map((path) => ({ hostPath: path, sandboxPath: path, readonly: true }));
   return bwrap({ env, mounts });
 }

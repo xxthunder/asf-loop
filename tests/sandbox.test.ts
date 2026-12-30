@@ -6,15 +6,25 @@ import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { type Outcome, WITHOUT_BUBBLEWRAP } from "./target.ts";
+import {
+  DEFINITION,
+  DEFINITION_FILE,
+  NETWORK_VARIABLES,
+  type Outcome,
+  WITHOUT_BUBBLEWRAP,
+  WITHOUT_CONTAINERS,
+} from "./target.ts";
 
 const CHECK = join(import.meta.dirname, "..", "src", "check-sandbox.ts");
 const CHECK_TIMEOUT_MS = 120_000;
 const IN_THE_SANDBOX = { skip: WITHOUT_BUBBLEWRAP };
+const IN_A_CONTAINER = { skip: WITHOUT_CONTAINERS };
+/** In the network of this machine, so that the container reaches the server of the push. */
+const IN_THIS_NETWORK = { ...DEFINITION, runArgs: ["--network=host"] };
 
 const SSH_KEY = ".ssh/id_ed25519";
 const TOKEN_FILE = ".config/asf-loop/token";
@@ -101,6 +111,27 @@ class Author {
     this.env["PATH"] += `:${folder}`;
   }
 
+  /** A repository of the author with a dev container. Returns its path. */
+  createRepository(definition: Readonly<Record<string, unknown>>): string {
+    const remote = join(this.root, "repository.git");
+    const repo = join(this.root, "repository");
+    this.#sh("git", ["init", "--quiet", "--bare", "--initial-branch=develop", remote]);
+    this.#sh("git", ["init", "--quiet", "--initial-branch=develop", repo]);
+    mkdirSync(dirname(join(repo, DEFINITION_FILE)));
+    writeFileSync(join(repo, DEFINITION_FILE), JSON.stringify(definition));
+    this.#sh("git", ["-C", repo, "add", "."]);
+    this.#sh("git", ["-C", repo, "commit", "--quiet", "--message", "start"]);
+    this.#sh("git", ["-C", repo, "remote", "add", "origin", remote]);
+    this.#sh("git", ["-C", repo, "push", "--quiet", "origin", "develop"]);
+    // Podman looks for its images below HOME, unless this says where they are.
+    this.env["XDG_DATA_HOME"] = process.env["XDG_DATA_HOME"] ?? join(homedir(), ".local", "share");
+    this.env["XDG_RUNTIME_DIR"] = process.env["XDG_RUNTIME_DIR"];
+    // The tool for dev containers needs the network, but the push goes straight to its server.
+    for (const name of NETWORK_VARIABLES) if (process.env[name]) this.env[name] = process.env[name];
+    this.env["NO_PROXY"] = this.env["no_proxy"] = "127.0.0.1";
+    return repo;
+  }
+
   /** Puts a shell script in front of a program on PATH, outside and inside. */
   wrap(program: string, script: string): void {
     const folder = join(this.root, "wrappers");
@@ -115,8 +146,8 @@ class Author {
   }
 
   /** Not with `spawnSync`: the server of the push answers in this process. */
-  async check(): Promise<Outcome> {
-    const child = spawn(process.execPath, [CHECK], {
+  async check(...args: string[]): Promise<Outcome> {
+    const child = spawn(process.execPath, [CHECK, ...args], {
       cwd: this.root,
       env: this.env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -406,6 +437,38 @@ test("the check fails on a variable that does not belong in the sandbox, and nam
   assertFailedOnly(ENVIRONMENT, output);
   assertSays(verdicts(output, "FAILED"), "SOME_API_KEY", output);
   assert.ok(!output.includes("stand-in-misplaced-value"), output);
+  assertNoSecret(author, output);
+});
+
+test("the check passes when the dev container of a repository hides every key", IN_A_CONTAINER, async (t) => {
+  // Arrange
+  const author = await Author.create(t, { keys: true });
+  const repo = author.createRepository(IN_THIS_NETWORK);
+
+  // Act
+  const { exitCode, output } = await author.check(repo);
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  const ok = verdicts(output, "ok");
+  for (const what of [SSH_KEY, ...Object.keys(KEY_FILES), SSH_AGENT, PUSH, ENVIRONMENT]) assertSays(ok, what, output);
+  assert.deepEqual(verdicts(output, "nothing to hide"), []);
+  assertNoSecret(author, output);
+});
+
+test("the check fails on a key in the variables of the dev container, and names it", IN_A_CONTAINER, async (t) => {
+  // Arrange: a name that does not show what it holds, so that the definition can take it over
+  const author = await Author.create(t, { keys: true });
+  author.env["PLAIN"] = FORGE_TOKEN_FROM_ENV;
+  const repo = author.createRepository({ ...IN_THIS_NETWORK, containerEnv: { MISPLACED: "${localEnv:PLAIN}" } });
+
+  // Act
+  const { exitCode, output } = await author.check(repo);
+
+  // Assert
+  assert.equal(exitCode, 1, output);
+  assertFailedOnly(ENVIRONMENT, output);
+  assertSays(verdicts(output, "FAILED"), "MISPLACED", output);
   assertNoSecret(author, output);
 });
 

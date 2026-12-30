@@ -8,6 +8,9 @@ const RUBRICS = ["docs/rubric.md", "CONTRIBUTING.md"];
 const PULL_REQUEST = "pull-request";
 const FAST_FORWARD = "fast-forward";
 
+/** What the functions below read in a checkout. */
+export const RULE_PATHS = [...RULE_FILES, GATE_SCRIPT, ...RUBRICS];
+
 /** The command of the gate: the one the repository names, else its executable `scripts/gate`. */
 export function readGate(checkout: string): string {
   const named = declared(checkout, "Closed loop", "Gate");
@@ -21,10 +24,11 @@ export function readGate(checkout: string): string {
 
 /**
  * The path of the repository's own rubric: the file the repository names, else the first of the usual ones
- * that is there; undefined without any.
+ * that is there; undefined without any. `bring` puts a file the repository names into the checkout.
  */
-export function readRubric(checkout: string): string | undefined {
+export function readRubric(checkout: string, bring: (path: string) => void): string | undefined {
   const named = declared(checkout, "Closed loop", "Rubric");
+  if (named !== undefined) bring(named);
   if (named === undefined) return RUBRICS.find((path) => isFileIn(checkout, path));
   if (isFileIn(checkout, named)) return named;
   throw new Error(`the repository names ${JSON.stringify(named)} as its rubric, which is no file in it`);

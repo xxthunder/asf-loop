@@ -20,6 +20,11 @@ The working environment a target repository defines for itself: its system, its 
 dependencies get there.
 _Avoid_: Docker image, DevPod, workspace
 
+**Sandbox**:
+Where the agents and the gate of a run work, without the author's keys: a dev container of the run's own, or
+Bubblewrap where the target repository defines none.
+_Avoid_: jail, isolation, environment
+
 **Installation**:
 Getting the dependencies a target repository needs before it can be built and tested. Repeated, it only
 brings them up to date.

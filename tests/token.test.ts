@@ -1,6 +1,10 @@
 // Where the token for Claude comes from, and that it shows up nowhere.
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { BRANCH, gate, read, refuses, Target, TOKEN_FROM_ENV } from "./target.ts";
 
 const TOKEN_FROM_FILE = "token-from-file";
@@ -204,4 +208,24 @@ test("a token a failed agent repeats is masked in its log", (t) => {
   // Assert
   assert.equal(exitCode, 1, output);
   assertMasked(read(logs(output), "implementer.log"), TOKEN_FROM_ENV);
+});
+
+test("a token an agent repeats is masked in its log when the run is interrupted", async (t) => {
+  // Arrange: the agent speaks while it works, and does not end
+  const work = "sleep 1; touch @root@/spoke; while test -e @root@/spoke; do sleep 0.2; done";
+  const target = new Target(t, { agents: { tester: { work, saysFirst: TOKEN_FROM_ENV } } });
+  const run = target.start(["ABC-001", target.repo]);
+  t.after(() => run.kill("SIGKILL"));
+  let said = "";
+  run.stderr?.setEncoding("utf8").on("data", (chunk: string) => (said += chunk));
+  while (!existsSync(join(target.root, "spoke")) && run.exitCode === null) await setTimeout(50);
+
+  // Act
+  run.kill("SIGINT");
+  if (run.exitCode === null) await once(run, "exit", { signal: AbortSignal.timeout(20_000) });
+
+  // Assert
+  assert.equal(run.exitCode, 1, said);
+  assert.match(said, /^stopped: .*interrupted/m);
+  assertMasked(read(logs(said), "tester.log"), TOKEN_FROM_ENV);
 });

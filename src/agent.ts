@@ -117,6 +117,10 @@ function lastBlock(text: string, tag: string): { start: number; content: string 
   return { start, content: text.slice(start + open.length, end).trim() };
 }
 
+export function maskLog(log: string, tokens: Record<string, string>): void {
+  writeFileSync(log, masked(readFileSync(log, "utf8"), tokens));
+}
+
 /** Everything the agent said, and its log, both without the tokens. */
 async function work(
   { role, session, prompt, further }: Turn,
@@ -137,7 +141,7 @@ async function work(
     return masked(stdout, tokens);
   } finally {
     // Sandcastle writes the log itself, so it can only be cleaned once the agent has ended.
-    if (existsSync(log)) writeFileSync(log, masked(readFileSync(log, "utf8"), tokens));
+    if (existsSync(log)) maskLog(log, tokens);
   }
 }
 
