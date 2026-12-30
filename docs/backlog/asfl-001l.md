@@ -1,5 +1,5 @@
 ---
-status: Open
+status: In Progress
 priority: Medium
 component: "`src/gate.ts`, `src/build.ts`, `src/clone.ts`, the prompts"
 ---
