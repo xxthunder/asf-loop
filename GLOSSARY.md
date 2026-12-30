@@ -15,6 +15,16 @@ _Avoid_: user, maintainer, owner
 The repository whose item a run builds.
 _Avoid_: project, client repository
 
+**Dev container**:
+The working environment a target repository defines for itself: its system, its tools and how its
+dependencies get there.
+_Avoid_: Docker image, DevPod, workspace
+
+**Installation**:
+Getting the dependencies a target repository needs before it can be built and tested. Repeated, it only
+brings them up to date.
+_Avoid_: setup, bootstrap, provisioning
+
 ## The run
 
 **Run**:

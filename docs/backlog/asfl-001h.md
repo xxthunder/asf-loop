@@ -2,7 +2,7 @@
 status: Open
 priority: Medium
 component: "the command, the prompts, the review log, the evidence package"
-blocked_by: [ASFL-001c, ASFL-001e]
+blocked_by: [ASFL-001c, ASFL-001e, ASFL-001l, ASFL-001m]
 ---
 
 # [ASFL-001h] A run works through the tasks of a story

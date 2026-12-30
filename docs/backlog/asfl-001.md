@@ -28,7 +28,7 @@ The run of a story is the **story loop**. Inside it, each task goes through the 
 
 1. **Check**: the item exists and is Open or In Progress, it is not an epic, the repository names its gate, and there is a token for Claude. Otherwise the run does not start and changes nothing.
 2. **Pull**: an Open item is set to In Progress, committed and pushed to the default branch.
-3. **Base**: a new branch and worktree from the default branch. The gate runs once in the sandbox and must be green, so that a later red comes from the work.
+3. **Base**: a new branch and worktree from the default branch, and the sandbox for the whole run: a container from the repository's dev container, or Bubblewrap where it has none. The gate runs once in it and must be green, so that a later red comes from the work. What is installed by then stays for every agent and every later gate.
 4. **Task loop**, for each task in its order:
    1. **Tests**: the tester writes the failing tests of the task, without an implementation in sight. The task gate must now be red.
    2. **Code**: the implementer makes the tests pass. The script then undoes every change it made to the tester's files, the gate script and the CI files. The task gate must be green; red sends its output back to the implementer, for at most two fix rounds.
@@ -146,6 +146,9 @@ Decided by the author on 2026-12-30:
 
 - **The reviewer's findings go to the implementer without a judge in between.** In the skill, the leading session can rule on them. [ADR-0001](../adr/0001-a-script-drives-the-run-not-an-agent.md) names what is lost. If the comparisons show that wrong findings do harm, a fresh agent rules on the disputed ones, as the fresh tester does for a disputed test; the script still decides the order and the end.
 - **DEMO-002 is compared too, next to XAS-115.** The skill has built this same item seven times, with every run measured. XAS-115 has never been built, so it can only be compared with runs of other items.
+- **A run works in the dev container of its repository.** This corrects the decision of 2026-12-28, which left dev containers for later. [ASFL-001m](asfl-001m.md) builds it, and [ADR-0008](../adr/0008-the-dev-container-is-the-sandbox-where-a-repository-has-one.md) has the reasons.
+- **The dependencies are installed once in a run, and the gate runs in the agents' worktree.** [ASFL-001l](asfl-001l.md) builds it, and [ADR-0007](../adr/0007-the-gate-runs-in-the-agents-worktree.md) has the reasons.
+- **The order**: ASFL-001l, ASFL-001m, then [ASFL-001h](asfl-001h.md), which adds more gates to a run. The comparison with DEMO-002 needs the dev container.
 
 ## Technical notes
 
@@ -164,7 +167,7 @@ One seam, agreed with the author on 2026-12-28: **the command itself**. A test b
 
 ### Known limits
 
-- The gate of DEMO-002's repository does not run in the sandbox yet, tried on 2026-12-30. Poetry, installed with `uv tool`, does not start there, because the sandbox does not show the Python that `uv` installed for it. The compilers, CMake and Ninja lie in the home of the author, which the sandbox does not show. The gate would install them again on each run, about 1.4 GB, into a home that is kept in memory.
+- The gate of DEMO-002's repository does not run in the sandbox yet, tried on 2026-12-30. Poetry, installed with `uv tool`, does not start there, because the sandbox does not show the Python that `uv` installed for it. The compilers, CMake and Ninja lie in the home of the author, which the sandbox does not show. Each gate would install them again, about 1.4 GB, into a home that is kept in memory. [ASFL-001m](asfl-001m.md) solves this with the repository's dev container.
 - The gate of DEMO-002's repository is stricter than in the seven runs of the skill: since DEMO-007 a failed selftest turns it red. The comparison has to say so.
 - The script runs on Linux and WSL2 with Bubblewrap. [ASFL-001j](asfl-001j.md) adds macOS with Seatbelt.
 - The network is open in the Bubblewrap sandbox: an agent reaches the internet and the local network. This is acceptable while the author picks each item. It has to be closed before runs start unattended.
