@@ -71,6 +71,7 @@ The rebase had no conflict.
 | Where | What ran | Result |
 | --- | --- | --- |
 | Locally, after the rebase | `scripts/gate`: typecheck and 260 tests | green, none skipped |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52761003487), the tests in the real sandbox included | green, 260 tests, none skipped |
 | Locally, on copies with a fault built in | the tests of this change against six faults, such as a missing reset before the gate | each fault turns at least one test red |
 | Locally, in the real sandbox with Claude | one run of the command on a throwaway repository whose gate installs for 20 seconds | one installation, then seven gates by the script and the agents, none of which installed again. The run ended with a refused pull request, as expected with a folder as the remote |
 | Review by an independent agent | one round over the whole change | 2 important and 10 minor findings, all fixed. The fixes had no second review |
