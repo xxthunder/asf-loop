@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2026-12-30)
 priority: Medium
 component: "`src/sandbox.ts`, `src/check-sandbox.ts`, `src/start.ts`"
 blocked_by: [ASFL-001l]
