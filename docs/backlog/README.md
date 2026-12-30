@@ -17,13 +17,13 @@
 - [ASFL-001d — An implementer can dispute a test, and a fresh tester decides](asfl-001d.md)
 
 ### In Progress
-- [ASFL-001e — A reviewer checks the work before the gate](asfl-001e.md)
 - [ASFL-001 — One command builds a refined item, ends on the gate and delivers it the way its repository says](asfl-001.md)
 
 ### Done
 - [ASFL-001k — The documentation shows how the loop is built and stays true](asfl-001k.md)
 - [ASFL-001i — Every agent knows the author's rules for building](asfl-001i.md)
 - [ASFL-001g — An agent in the real sandbox cannot reach the author's keys](asfl-001g.md)
+- [ASFL-001e — A reviewer checks the work before the gate](asfl-001e.md)
 - [ASFL-001c — The implementer cannot touch the tests and gets two tries at a red gate](asfl-001c.md)
 - [ASFL-001b — A run builds an item and delivers it as a pull request](asfl-001b.md)
 - [ASFL-001a — A run that cannot start says why, and one that can starts from a green gate](asfl-001a.md)

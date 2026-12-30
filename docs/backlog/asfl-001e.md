@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2026-12-30)
 priority: Medium
 component: "the command, the prompt of the reviewer, the review log, the evidence package"
 blocked_by: [ASFL-001c]
@@ -19,16 +19,16 @@ The review rounds have their own count and use up no fix round of the gate.
 
 ## Acceptance criteria
 
-- [ ] The reviewer runs after the implementer and before the gate that decides about the delivery; it gets the diff, the item, the repository's rules and its rubric where there is one
-- [ ] The reviewer judges first whether the change is what the story asks for (missing, too much, misunderstood), then how well it is built. Each finding has a severity and names file and line; what the implementer says about its work counts as a claim to check
-- [ ] The reviewer also gets the general rubric of the Agentic Software Forge, from a pinned submodule of [zettelkasten-template](https://github.com/xxthunder/zettelkasten-template)
-- [ ] Doubts the implementer reports go to the reviewer; what is left of them stands under Open
-- [ ] A review without findings leads straight to the gate
-- [ ] Findings go to the implementer, and the reviewer reads the result again; there are at most two such rounds
-- [ ] The implementer's changes to protected files are undone in a review round too
-- [ ] A change the reviewer makes to a file does not reach the delivery
-- [ ] Findings still open after two rounds stand under Open in the evidence package, and the run goes on
-- [ ] The review log names the findings of each round and how each was resolved
+- [x] The reviewer runs after the implementer and before the gate that decides about the delivery; it gets the diff, the item, the repository's rules and its rubric where there is one
+- [x] The reviewer judges first whether the change is what the story asks for (missing, too much, misunderstood), then how well it is built. Each finding has a severity and names file and line; what the implementer says about its work counts as a claim to check
+- [x] The reviewer also gets the general rubric of the Agentic Software Forge, from a pinned submodule of [zettelkasten-template](https://github.com/xxthunder/zettelkasten-template)
+- [x] Doubts the implementer reports go to the reviewer; what is left of them stands under Open
+- [x] A review without findings leads straight to the gate
+- [x] Findings go to the implementer, and the reviewer reads the result again; there are at most two such rounds
+- [x] The implementer's changes to protected files are undone in a review round too
+- [x] A change the reviewer makes to a file does not reach the delivery
+- [x] Findings still open after two rounds stand under Open in the evidence package, and the run goes on
+- [x] The review log names the findings of each round and how each was resolved
 
 ## Scope decisions
 
@@ -36,7 +36,7 @@ Decided by the author on 2026-12-29:
 
 - **The reviewer works in the sandbox and the worktree the agents already share**, in a session of its own. A checkout of its own would cost a large repository gigabytes and show the reviewer nothing more. The script notes the commit before the review and resets the worktree to it afterwards, so nothing the reviewer changes reaches the delivery or the implementer.
 
-Decided by the loop while it built the story, on 2026-12-29, for the author to confirm with the UAT:
+Decided by the loop while it built the story, on 2026-12-29, and confirmed by the author with the UAT on 2026-12-30:
 
 - **The repository names its rubric in the line `Rubric`** of its section `Closed loop`; without it, `docs/rubric.md` counts, then `CONTRIBUTING.md`. This is the order of the closed loop's contract.
 - **Every finding starts a review round, also a minor one.** The script does not interpret the findings: they are text for the implementer and the author.
@@ -73,6 +73,7 @@ The rebase had no conflict.
 | CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52581770768), the tests in the real sandbox included | green, 242 tests, none skipped |
 | Locally, in the real sandbox with Claude | eight runs of the command on throwaway repositories with a rubric of their own; the last three with the final code | see below |
 | Review by independent agents | one round for the single review, one for the whole change | 4 important and 13 minor findings. All were fixed, but for one minor finding that stands under Open. The last fixes had no second review by an independent agent |
+| UAT by the author, on 2026-12-30 | a run of the command on a throwaway repository | accepted. The reviewer found two broken rules of the repository's rubric, the implementer fixed both in the first review round, and the gate was green |
 
 The runs with Claude showed:
 
@@ -85,11 +86,11 @@ Each delivery ended with `stopped: the pull request was refused`, as expected wi
 
 ### Your steps
 
-1. Run the command on a repository and read the review log and what stands under Open.
-2. Tick the acceptance criteria and close ASFL-001e.
+None. The author has accepted the change, and the item is closed.
 
 ### Open
 
+- Only the reviewer knows the rubrics. The implementer is not told about them, so a review round goes into what it could have done at once. [ASFL-001h](asfl-001h.md) gives them to the tester and the implementer too.
 - What a fix round changes, no reviewer reads. The review log names the round. No follow-up item.
 - When the reviewer destroys the git directory of a repository inside the worktree, such as a submodule, the reset does not repair it. No follow-up item.
 - No test covers a missing submodule for the general rubric; it was tried by hand. No follow-up item.
