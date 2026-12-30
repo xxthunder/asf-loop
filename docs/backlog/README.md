@@ -17,10 +17,10 @@
 - [ASFL-001d — An implementer can dispute a test, and a fresh tester decides](asfl-001d.md)
 
 ### In Progress
-- [ASFL-001l — The gate runs in the agents' worktree](asfl-001l.md)
 - [ASFL-001 — One command builds a refined item, ends on the gate and delivers it the way its repository says](asfl-001.md)
 
 ### Done
+- [ASFL-001l — The gate runs in the agents' worktree](asfl-001l.md)
 - [ASFL-001k — The documentation shows how the loop is built and stays true](asfl-001k.md)
 - [ASFL-001i — Every agent knows the author's rules for building](asfl-001i.md)
 - [ASFL-001g — An agent in the real sandbox cannot reach the author's keys](asfl-001g.md)

@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2026-12-30)
 priority: Medium
 component: "`src/gate.ts`, `src/build.ts`, `src/clone.ts`, the prompts"
 ---
@@ -22,16 +22,16 @@ The delivery does not change: the script still pushes from the delivery clone, w
 
 ## Acceptance criteria
 
-- [ ] All agents and all gates of a run use the same worktree and the same sandbox; what the first gate installs is there for every agent and every later gate
-- [ ] No gate copies the files or the history of the repository
-- [ ] When a gate starts, the tracked files are exactly those of the commit it judges, and there is no new file that git does not ignore; what an agent left there cannot make it green
-- [ ] What a gate changes in tracked files, or leaves behind as new files, reaches neither the next agent nor the delivery
-- [ ] The files of the commit that is delivered are exactly those the last gate was green on
-- [ ] The run stops with the reason when the worktree cannot be brought to the commit; git runs in it only inside the sandbox
-- [ ] The token for Claude is not among the variables of the gate
-- [ ] The prompts tell the agents that the dependencies are installed, and that an agent that changes them installs them again
-- [ ] The README names the limits: a file git ignores, or a package installed by hand, can make the gate green although the delivered commit lacks it
-- [ ] The time of each gate and the space a run needs are measured before and after with a repository of at least 1 GB, and the result stands in this item
+- [x] All agents and all gates of a run use the same worktree and the same sandbox; what the first gate installs is there for every agent and every later gate
+- [x] No gate copies the files or the history of the repository
+- [x] When a gate starts, the tracked files are exactly those of the commit it judges, and there is no new file that git does not ignore; what an agent left there cannot make it green
+- [x] What a gate changes in tracked files, or leaves behind as new files, reaches neither the next agent nor the delivery
+- [x] The files of the commit that is delivered are exactly those the last gate was green on
+- [x] The run stops with the reason when the worktree cannot be brought to the commit; git runs in it only inside the sandbox
+- [x] The token for Claude is not among the variables of the gate
+- [x] The prompts tell the agents that the dependencies are installed, and that an agent that changes them installs them again
+- [x] The README names the limits: a file git ignores, or a package installed by hand, can make the gate green although the delivered commit lacks it
+- [x] The time of each gate and the space a run needs are measured before and after with a repository of at least 1 GB, and the result stands in this item
 
 ## Scope decisions
 
@@ -75,6 +75,7 @@ The rebase had no conflict.
 | Locally, on copies with a fault built in | the tests of this change against six faults, such as a missing reset before the gate | each fault turns at least one test red |
 | Locally, in the real sandbox with Claude | one run of the command on a throwaway repository whose gate installs for 20 seconds | one installation, then seven gates by the script and the agents, none of which installed again. The run ended with a refused pull request, as expected with a folder as the remote |
 | Review by an independent agent | one round over the whole change | 2 important and 10 minor findings, all fixed. The fixes had no second review |
+| UAT by the author, on 2026-12-30 | a run of the command on a throwaway repository whose gate installs for 20 seconds | accepted: one installation, six gates by the script and the agents, the last one green |
 
 The change was built by hand in one session, not by the closed loop: one agent wrote tests and code, the tests first.
 
@@ -97,8 +98,7 @@ One reset with 200,000 small files takes 0.4 s; before this change it took 2.2 s
 
 ### Your steps
 
-1. UAT on the default branch, with a throwaway repository of your choice.
-2. Close ASFL-001l in the backlog.
+None. The author has accepted the change, and the item is closed.
 
 ### Open
 
