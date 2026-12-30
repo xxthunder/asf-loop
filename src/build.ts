@@ -42,12 +42,12 @@ export interface Built extends Review {
   readonly unreadDoubts: string;
   /** The gate after the tester. */
   readonly red: GateResult;
-  /** The gate on the commit. */
+  /** The gate on the files of the commit. */
   readonly green: GateResult;
 }
 
 /**
- * The steps from the gate on the base to the gate on the finished commit. Throws the reason of a
+ * The steps from the gate on the base to the gate on the finished work. Throws the reason of a
  * stop. How the commit is delivered is not known here.
  */
 export async function build(
@@ -57,17 +57,21 @@ export async function build(
   provider: SandboxProvider,
   tokens: Record<string, string>,
 ): Promise<Built> {
-  // The gate runs what the agents wrote, so it can print what they know.
+  // One sandbox for all agents and gates, opened before the first agent starts: Sandcastle reads settings
+  // from the worktree when it opens one, a further turn needs the session of the turn before, and what the
+  // first gate installs is there for everything after it.
+  await using sandbox = await openSandbox(run.worktree, provider);
   const gate = async (commit: string): Promise<GateResult> => {
-    const { exitCode, output } = await runGate(run.gate, clone, commit, provider);
+    // Before, so that nothing uncommitted makes it green; after, so that no agent takes over what it left.
+    await putOn(commit, run, clone, sandbox, "the worktree could not be prepared for the gate");
+    const { exitCode, output } = await runGate(run.gate, sandbox);
+    await putOn(commit, run, clone, sandbox, "what the gate changed could not be undone");
+    // It runs what the agents wrote, so it can print what they know.
     return { exitCode, output: masked(output, tokens) };
   };
 
   // On the untouched base, so that a later red comes from the work.
   requireGreen(await gate(run.base), "on the base");
-  // One sandbox for all turns of the agents, opened before the first one starts: Sandcastle reads
-  // settings from the worktree when it opens one, and a further turn needs the session of the turn before.
-  await using sandbox = await openSandbox(run.worktree, provider);
   const work = (turn: Turn) => runAgent(turn, run, sandbox, logs, tokens);
   await work({ role: "tester", session: randomUUID(), prompt: testerPrompt(run) });
   const tests = clone.fetchWork();
@@ -87,15 +91,16 @@ export async function build(
     return { tip, commit: clone.fold(tip, message), message, doubts, undone };
   };
   const review = async (entry: Entry, turn: Turn, tip: string): Promise<Review> => {
+    const putBack = () => putOn(tip, run, clone, sandbox, "the changes of the reviewer could not be undone");
     const { answer: findings, doubts, resolved } = await work(turn).catch(async (error: unknown) => {
       // Why the reviewer failed is the reason of the stop, also when this fails too.
-      await putBack(run, clone, sandbox, tip).catch((second: unknown) => {
+      await putBack().catch((second: unknown) => {
         console.error(`warning: ${masked(reason(second), tokens)}`);
       });
       throw error;
     });
     Object.assign(entry, { findings, doubts, resolved });
-    await putBack(run, clone, sandbox, tip);
+    await putBack();
     return { findings, doubts };
   };
 
@@ -117,13 +122,13 @@ export async function build(
       return review(entry, { ...reviewer, prompt: toReview, further: `${round + 1}` }, last.tip);
     });
   }
-  let verdict = await log.record("Verdict after the review", async (entry) => (entry.verdict = await gate(last.commit)));
+  let verdict = await log.record("Verdict after the review", async (entry) => (entry.verdict = await gate(last.tip)));
   for (let round = 1; round <= FIX_ROUNDS && verdict.exitCode !== 0; round++) {
     verdict = await log.record(`Fix round ${round}`, async (entry) => {
       entry.red = verdict;
       const prompt = fixPrompt(run, verdict, last.undone);
       last = await implement(entry, { ...implementer, prompt, further: `fix-${round}` });
-      return (entry.verdict = await gate(last.commit));
+      return (entry.verdict = await gate(last.tip));
     });
   }
   requireGreen(verdict, "after two fix rounds");
@@ -135,7 +140,7 @@ export async function build(
 interface Work {
   /** Its last commit in the worktree, without the changes that were undone. */
   readonly tip: string;
-  /** Tests and code as one commit on top of the base. */
+  /** Tests and code as one commit on top of the base, with exactly the files of `tip`. */
   readonly commit: string;
   readonly message: string;
   readonly doubts: string;
@@ -143,14 +148,19 @@ interface Work {
   readonly undone: readonly string[];
 }
 
-/** Takes back whatever the reviewer changed. Throws when the worktree cannot be brought back to the commit. */
-async function putBack(run: Run, clone: DeliveryClone, sandbox: Sandbox, tip: string): Promise<void> {
-  const what = "the changes of the reviewer could not be undone";
-  await reset(run, sandbox, tip).catch((error: unknown) => {
+/** Puts branch and worktree on a commit, whatever was done there. Throws `what` with the reason when it cannot. */
+async function putOn(
+  commit: string,
+  run: Run,
+  clone: DeliveryClone,
+  sandbox: Sandbox,
+  what: string,
+): Promise<void> {
+  await reset(run, sandbox, commit).catch((error: unknown) => {
     throw new Error(`${what}: ${reason(error)}`);
   });
   const now = clone.fetchWork();
-  if (now !== tip) throw new Error(`${what}: the branch ${run.branch} is at ${now} instead of ${tip}`);
+  if (now !== commit) throw new Error(`${what}: the branch ${run.branch} is at ${now} instead of ${commit}`);
 }
 
 interface Undo {

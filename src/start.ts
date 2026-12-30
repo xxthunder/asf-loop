@@ -47,11 +47,16 @@ export function start(itemId: string, repoPath: string): Run {
     refuseLeftovers(repo, item.id, worktree);
     if (item.status === "Open") commitPull(checkout, item);
     const base = git(checkout, "rev-parse", "HEAD");
+    // Agents and gate compare with it, and the author's repository need not track the default branch.
+    const tracking = `refs/remotes/origin/${defaultBranch}`;
+    git(repo, "update-ref", tracking, tip);
     try {
       git(repo, "worktree", "add", "--quiet", "--no-track", "-b", branch, worktree, base);
+      git(repo, "update-ref", tracking, base);
       if (base !== tip) git(repo, "push", "--quiet", "origin", `${base}:refs/heads/${defaultBranch}`);
     } catch (error) {
       removeWork(repo, branch, worktree);
+      git(repo, "update-ref", tracking, tip);
       throw error;
     }
     return {
@@ -70,10 +75,7 @@ export function start(itemId: string, repoPath: string): Run {
   });
 }
 
-/**
- * The sandbox shows the configuration of the repository, and each checkout for the gate gets the
- * address of origin. The message leaves the address out.
- */
+/** The sandbox shows the configuration of the repository. The message leaves the address out. */
 function refusePassword(repo: string): void {
   // As written, then as git resolves them with `insteadOf`.
   const addresses = [

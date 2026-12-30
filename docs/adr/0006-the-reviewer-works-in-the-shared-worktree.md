@@ -1,6 +1,6 @@
 # ADR-0006: The reviewer works in the shared worktree, and the script resets it
 
-**Status**: Accepted
+**Status**: Accepted, narrowed by [ADR-0007](0007-the-gate-runs-in-the-agents-worktree.md)
 **Date**: 2026-12-29
 **Related**: [ASFL-001e](../backlog/asfl-001e.md)
 

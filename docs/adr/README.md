@@ -11,7 +11,7 @@ Why this repository looks the way it does. One decision per file, at `NNNN-kebab
 | [0003](0003-agents-and-the-gate-inside-the-delivery-outside.md) | Agents and the gate run in the sandbox, the delivery happens outside | Accepted | 2026-12-29 |
 | [0004](0004-the-target-repository-says-its-gate-and-delivery-in-fixed-lines.md) | The target repository says its gate and its delivery in fixed lines | Accepted | 2026-12-29 |
 | [0005](0005-the-prompts-live-here-and-no-plugins-in-the-sandbox.md) | The prompts live in this repository, and the sandbox has no plugins | Accepted | 2026-12-29 |
-| [0006](0006-the-reviewer-works-in-the-shared-worktree.md) | The reviewer works in the shared worktree, and the script resets it | Accepted | 2026-12-29 |
+| [0006](0006-the-reviewer-works-in-the-shared-worktree.md) | The reviewer works in the shared worktree, and the script resets it | Accepted, narrowed by ADR-0007 | 2026-12-29 |
 | [0007](0007-the-gate-runs-in-the-agents-worktree.md) | The gate runs in the agents' worktree | Accepted | 2026-12-30 |
 | [0008](0008-the-dev-container-is-the-sandbox-where-a-repository-has-one.md) | The dev container is the sandbox where a repository has one | Accepted | 2026-12-30 |
 

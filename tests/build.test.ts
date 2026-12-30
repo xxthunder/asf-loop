@@ -164,13 +164,6 @@ stops("when the gate is still red after two fix rounds, although the implementer
   reason: /^greeting\.txt is missing$.*^stopped: the gate is red after two fix rounds \(exit code 3\)$/ms,
   ran: WITH_FIX_ROUNDS,
 });
-stops("when the gate is green in the worktree only, thanks to a file git ignores", {
-  files: { "scripts/gate": gate(), ".gitignore": "greeting.txt\n" },
-  // The fake fails when the gate is red here.
-  agents: { implementer: { work: "echo hello > greeting.txt; scripts/gate" } },
-  reason: /^stopped: the gate is red after two fix rounds \(exit code 3\)$/m,
-  ran: WITH_FIX_ROUNDS,
-});
 stops("when neither agent changes a file, so that the files equal the base", {
   // Red by a commit of the tester, so that the gate needs no file to turn red.
   files: { "scripts/gate": gate("git log --format=%s | grep -qx 'test: red' && exit 3") },

@@ -9,18 +9,30 @@ const SANDCASTLE_ENV = ".sandcastle/.env";
 /**
  * The script's own copy of the repository, which no sandbox mounts. An agent can write to the
  * worktree and to the git directory behind it, so whatever git does outside the sandbox after the
- * first agent has started happens here. The fetch in `fetchWork` is the one exception: it takes
+ * first gate or agent has started happens here. The fetch in `fetchWork` is the one exception: it takes
  * objects from there, and runs neither hooks nor programs from its configuration.
  */
 export class DeliveryClone {
   readonly dir: string;
   readonly #run: Run;
 
-  /** Has to be called before the first agent starts. */
+  /**
+   * Has to be called before the first gate or agent starts. A new repository, and not `git clone`: that would
+   * make the author's repository its origin.
+   */
   constructor(run: Run, dir: string) {
     this.dir = dir;
     this.#run = run;
-    this.#copy(run.repo, dir);
+    const { repo, branch, defaultBranch, originUrl } = run;
+    mkdirSync(dir, { recursive: true });
+    git(dir, "init", "--quiet");
+    git(dir, "remote", "add", "origin", originUrl);
+    for (const key of ["user.name", "user.email"]) {
+      const value = git(repo, "config", "--default", "", "--get", key);
+      if (value !== "") git(dir, "config", key, value);
+    }
+    const refs = [`refs/heads/${branch}`, `refs/remotes/origin/${defaultBranch}`];
+    git(dir, "fetch", "--quiet", "--no-tags", repo, ...refs.map((ref) => `+${ref}:${ref}`));
   }
 
   /** Takes over what the agents have committed on the run's branch; returns its last commit. */
@@ -43,29 +55,5 @@ export class DeliveryClone {
     const file = join(this.dir, ".git", "asf-loop-message");
     writeFileSync(file, `${message}\n`);
     return git(this.dir, "commit-tree", tree, "-p", this.#run.base, "-F", file);
-  }
-
-  /** A fresh repository with the run's branch checked out at a commit. */
-  checkout(commit: string, dir: string): void {
-    const { branch } = this.#run;
-    git(this.dir, "update-ref", `refs/heads/${branch}`, commit);
-    this.#copy(this.dir, dir);
-    git(dir, "checkout", "--quiet", branch, "--");
-  }
-
-  /** A new repository, and not `git clone`: that would make the source its origin. */
-  #copy(source: string, dir: string): void {
-    const { branch, defaultBranch, base, originUrl } = this.#run;
-    mkdirSync(dir, { recursive: true });
-    git(dir, "init", "--quiet");
-    git(dir, "remote", "add", "origin", originUrl);
-    for (const key of ["user.name", "user.email"]) {
-      const value = git(source, "config", "--default", "", "--get", key);
-      if (value !== "") git(dir, "config", key, value);
-    }
-    const refs = [`refs/heads/${branch}`, "refs/remotes/origin/*", "refs/tags/*"];
-    git(dir, "fetch", "--quiet", "--no-tags", source, ...refs.map((ref) => `+${ref}:${ref}`));
-    // The author's repository need not track the default branch.
-    git(dir, "update-ref", `refs/remotes/origin/${defaultBranch}`, base);
   }
 }

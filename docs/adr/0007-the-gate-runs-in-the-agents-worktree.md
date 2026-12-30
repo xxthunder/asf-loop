@@ -3,6 +3,7 @@
 **Status**: Accepted
 **Date**: 2026-12-30
 **Related**: [ASFL-001l](../backlog/asfl-001l.md)
+**Narrows**: [ADR-0006](0006-the-reviewer-works-in-the-shared-worktree.md), for its consequence that the gate does not see the files git ignores
 
 ## Context
 

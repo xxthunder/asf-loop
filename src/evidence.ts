@@ -24,7 +24,7 @@ ${quote(text.join("\n").trim() || subject)}
 | Where | What ran | Result |
 | --- | --- | --- |
 | Sandbox, with the new tests only | ${gate} | red (exit code ${built.red.exitCode}) |
-| Sandbox, on the delivered commit | ${gate} | green (exit code ${built.green.exitCode}) |
+| Sandbox, on the files of the delivered commit | ${gate} | green (exit code ${built.green.exitCode}) |
 
 ## Your steps
 

@@ -20,6 +20,10 @@ Another agent makes them pass after you; it reads your tests and may not change 
    syntax error, a type error or a broken test elsewhere that your change caused.
 4. Commit your work on the branch you started on, and end on that branch.
 
+The dependencies of the repository are installed, as far as the gate or the environment does that. Do not
+install them from the start again. When a test needs a new one, declare it where the repository declares its
+dependencies, and then install with the repository's own command.
+
 Write tests and their helpers only: the implementation and the documents are the work of the next agent.
 Leave the gate and the CI files as they are, and push nothing.
 

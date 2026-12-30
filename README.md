@@ -152,8 +152,12 @@ A run goes through these steps:
 6. Tests and code become one commit, which is pushed and gets a pull request. Its body says what
    changes, how it was tested and what is left.
 
-The gate runs on a fresh checkout of what is committed, never in the worktree. The item stays In
-Progress: merging the pull request and closing the item is up to you.
+The gate runs in the worktree of the agents, on exactly what is committed: before and after each gate, the
+command takes back changed files and removes new ones. Files that git ignores stay. So the dependencies are
+installed once in a run, by the first gate or by what it calls, and a later gate that installs them again only
+brings them up to date.
+
+The item stays In Progress: merging the pull request and closing the item is up to you.
 
 The item, the gate and the delivery count as the default branch of the remote `origin` has them. The
 work gets the branch `feature/<item-id>-<slug>` and the worktree
@@ -194,8 +198,12 @@ Some limits:
 - The reviewer does not see what a fix round changes, so look at it yourself when the review log names one.
 - A branch, tag or stash the reviewer creates stays in your repository. It is not delivered.
 - A change the reviewer makes to a file that git ignores, such as an installed dependency, stays in the
-  worktree, and the implementer goes on working with it. It is not delivered, and the gate, which runs on a
-  fresh checkout, does not see it.
+  worktree. It is not delivered, but the implementer and the gate go on working with it.
+- The gate can be green although the pull request lacks something: a file that git ignores, or a package that
+  an agent installed without declaring it. So can a filter an agent sets up in the configuration of git, which
+  changes files at the checkout. A CI that starts from an empty checkout finds this.
+- The gate finds the commits of the tester and the implementer in the history, not yet the one commit that is
+  delivered. The files are the same.
 - A run cannot build an item for which the implementer has to change the gate script or a CI file: the
   command undoes that change.
 

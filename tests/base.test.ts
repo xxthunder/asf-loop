@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { BRANCH, gate, PULL_REQUEST_URL, read, Target } from "./target.ts";
 
@@ -72,36 +71,55 @@ test("a run that stops on a red base leaves no run folder behind", (t) => {
   assert.ok(!existsSync(`${target.worktree("ABC-001")}.runs`));
 });
 
-/** Leaves a folder in the gate's checkout that cannot be removed as it is, as a package cache does. */
+/** Leaves a folder in the worktree that cannot be removed as it is, as a package cache does. */
 const LOCK = "mkdir locked; echo x > locked/file; chmod 555 locked";
 
-/** A folder for temporary files inside the target's own, so that whatever a run leaves goes with it. */
-function ownTmpdir(target: Target): NodeJS.ProcessEnv {
-  const folder = join(target.root, "tmp");
-  mkdirSync(folder);
-  return { TMPDIR: folder };
+for (const [where, lock] of [
+  ["a read-only folder", LOCK],
+  ["a read-only folder with a name like an option", "mkdir ./-x; echo x > ./-x/file; chmod 555 ./-x"],
+  ["a file in a folder of the repository it made read-only", "echo x > docs/new; chmod 555 docs"],
+  ["a read-only folder in a nested repository", `test ! -e nested || (cd nested; ${LOCK})`],
+] as const) {
+  test(`a gate that leaves ${where} does not keep the run from delivering`, (t) => {
+    // Arrange
+    const work = `git init -q nested; git -C nested commit -q --allow-empty -m one; git add nested
+      echo 'a greeting' > greeting.test`;
+    const target = new Target(t, { files: { "scripts/gate": gate(lock) }, agents: { tester: { work } } });
+
+    // Act
+    const { exitCode, stdout, output } = target.run(["ABC-001", target.repo]);
+
+    // Assert
+    assert.equal(exitCode, 0, output);
+    assert.equal(stdout, `${PULL_REQUEST_URL}\n`);
+    assert.equal(target.inWorktree("status", "--porcelain"), "");
+  });
 }
 
-test("a gate that leaves a read-only folder does not keep the run from delivering", (t) => {
-  // Arrange
-  const target = new Target(t, { files: { "scripts/gate": gate(LOCK) } });
-  const env = ownTmpdir(target);
+test("a run that cannot note the default branch of origin does not start and leaves the remote as it was", (t) => {
+  // Arrange: git cannot have a branch and a folder of branches with the same name
+  const target = new Target(t);
+  target.git("config", "remote.origin.fetch", "+refs/heads/other:refs/remotes/origin/other");
+  target.git("update-ref", "-d", "refs/remotes/origin/develop");
+  target.git("update-ref", "refs/remotes/origin/develop/old", "HEAD");
 
   // Act
-  const { exitCode, stdout, output } = target.run(["ABC-001", target.repo], env);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
-  assert.equal(exitCode, 0, output);
-  assert.equal(stdout, `${PULL_REQUEST_URL}\n`);
+  assert.equal(exitCode, 2, output);
+  assert.match(output, /^not started: /m);
+  assert.deepEqual(target.remoteLog(), ["start"]);
+  assert.deepEqual(target.localBranches(), ["develop"]);
+  assert.ok(!existsSync(target.worktree("ABC-001")));
 });
 
 test("a red gate that leaves a read-only folder stops the run with its own exit code", (t) => {
   // Arrange
   const target = new Target(t, { files: { "scripts/gate": `#!/bin/sh\n${LOCK}\nexit 6\n` } });
-  const env = ownTmpdir(target);
 
   // Act
-  const { exitCode, output } = target.run(["ABC-001", target.repo], env);
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
 
   // Assert
   assert.equal(exitCode, 1, output);

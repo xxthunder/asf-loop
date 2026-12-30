@@ -67,8 +67,7 @@ flowchart TB
     protection --> clone
     delivery --> clone
     delivery --> protection
-    gate --> clone
-    gate --> sandbox
+    gate --> sandcastle
     build --> sandbox
     check --> sandbox
     check --> agent
@@ -86,13 +85,13 @@ delivery clone, and turns the outcome into messages and the exit code.
 | Component | Files in `src/` | Responsible for |
 | --- | --- | --- |
 | Start | `start.ts` | What has to hold in the target repository before a run starts: finds the default branch, reads item, gate, rubrics and delivery, sets the item to In Progress, creates branch and worktree |
-| Build | `build.ts` | The order from the gate on the base to the gate on the finished commit, the verdict on each gate, the review rounds and the fix rounds |
-| Agent | `agent.ts`, `prompts.ts`, `prompts/` | Starts Claude Code with the prompt of its role, or continues its session with the prompt of a review round or a fix round, reads the answer, commits what the tester or the implementer left uncommitted, restores files in the worktree and resets it after the review, keeps the log of each turn |
+| Build | `build.ts` | The order from the gate on the base to the gate on the finished work, the verdict on each gate, the review rounds and the fix rounds |
+| Agent | `agent.ts`, `prompts.ts`, `prompts/` | Starts Claude Code with the prompt of its role, or continues its session with the prompt of a review round or a fix round, reads the answer, commits what the tester or the implementer left uncommitted, restores files in the worktree and resets it after a review and around a gate, keeps the log of each turn |
 | Protection | `protection.ts` | Which of the implementer's changes have to be undone, and which files are CI files |
 | Review log | `review-log.ts` | Writes down what came of each turn of the implementer, of each review and of the gate after them |
-| Gate | `gate.ts` | Runs the gate of the target repository on a fresh checkout of exactly one commit |
+| Gate | `gate.ts` | Runs the gate of the target repository in the sandbox of the agents |
 | Sandbox | `sandbox.ts`, `network.ts` | Sets up the sandbox and says which proxy and certificate settings go in |
-| Delivery clone | `clone.ts` | The script's own copy of the repository, which no sandbox sees: takes over the agents' commits, folds them into one, hands out checkouts for the gate |
+| Delivery clone | `clone.ts` | The script's own copy of the repository, which no sandbox sees: takes over the agents' commits and folds them into one |
 | Delivery | `pull-request.ts`, `evidence.ts` | Writes the evidence package, pushes the commit and opens the pull request. After a refusal it says which command is left to run |
 | Sandbox check | `check-sandbox.ts`, `sandbox-probe.ts` | Shows on the author's machine that the sandbox hides the keys |
 
@@ -130,7 +129,7 @@ flowchart TD
     fold -->|nothing to deliver| stopped
     fold --> review["Reviewer reads the change,<br/>then the worktree is reset"]
     review -->|fails| stopped
-    review -->|no findings, or two rounds done| lastGate{"Gate on that commit"}
+    review -->|no findings, or two rounds done| lastGate{"Gate on the files of that commit"}
     lastGate -->|green| deliver["Push the branch,<br/>open the pull request"]
     deliver -->|refused| stopped
     deliver --> delivered(["Delivered: exit 0"])
@@ -147,9 +146,16 @@ flowchart TD
 - **Setting the item to In Progress** is a commit on the default branch. It is pushed as the last step of
   the start, so that whatever fails before leaves the remote as it was. An item that is already In
   Progress needs no commit.
-- **The gate runs three times, and once more for each fix round**, each time in a sandbox of
-  its own on a fresh checkout. A file that is uncommitted or ignored can therefore not make it green, and
-  the commit it was green on is the one that is pushed.
+- **The gate runs three times, and once more for each fix round**, in the worktree and the sandbox of the
+  agents. Before each gate the script puts the worktree on the commit to judge, as it does after a review, so
+  a file that is not committed cannot make it green. Afterwards it does the same again, so that nothing the
+  gate changed gets into the work. When that does not work, the run stops. Files that git ignores stay: what
+  the first gate installs or builds is there for every agent and every later gate.
+  [ADR-0007](adr/0007-the-gate-runs-in-the-agents-worktree.md) says what this costs.
+- **The files the gate was green on are those that are pushed.** The delivered commit has the files of the
+  implementer's last commit, and the gate judged that one.
+- **The start brings `origin/<default branch>` up to date** in the author's repository, because agents and gate
+  compare with it.
 - **The gate has to be red after the tester.** Otherwise the new tests show nothing.
 - **Every agent gets the author's rules for building** (`prompts/rules.md`) as a part of its prompt, because
   the sandbox does not show it the author's own instructions. The rules of the target repository, and the
@@ -183,8 +189,8 @@ flowchart TD
   leaves, stands under Open in the evidence package. The script does not interpret them.
 - **Nothing the reviewer changes is delivered.** The script puts the worktree back on the run's branch at the
   commit the reviewer read, also when the reviewer fails. Its commits are then off the branch. Changed and new
-  files are gone, also in a submodule or another repository inside the worktree, which is back at its recorded
-  commit. A rebase it left open is over. All this happens in the sandbox. The script then checks in the
+  files are gone, also in submodules and other repositories inside the worktree at any depth, which are back at
+  their recorded commits. A rebase it left open is over. All this happens in the sandbox. The script then checks in the
   delivery clone where the branch is, and stops when it is not at that commit. Files that git ignores stay as
   the reviewer left them, because installed dependencies are among them. Branches, tags and stashes it created
   stay too, in the author's repository. [ADR-0006](adr/0006-the-reviewer-works-in-the-shared-worktree.md) says
@@ -221,13 +227,10 @@ flowchart LR
         clone["Delivery clone"]
         origin["origin and forge"]
     end
-    subgraph agents["Sandbox of the agents"]
+    subgraph inside["Sandbox of the run"]
         claude["Tester, implementer, reviewer<br/>with their sessions"]
         worktree["Worktree of the run"]
-    end
-    subgraph gates["Sandbox of the gate, a new one each time"]
         gate["Gate"]
-        checkout["Fresh checkout of one commit"]
     end
 
     token -->|as a variable| claude
@@ -235,8 +238,7 @@ flowchart LR
     claude -->|answer| script
     claude <--> worktree
     worktree -->|commits, by git fetch| clone
-    clone -->|checkout| checkout
-    gate <--> checkout
+    gate <--> worktree
     gate -->|exit code and output| script
     keys -->|used by git and the forge's program| script
     clone -->|push| origin
@@ -244,11 +246,11 @@ flowchart LR
 
 | | Agents | Gate |
 | --- | --- | --- |
-| Token for Claude | yes | no |
+| Token for Claude | yes, as a variable | not as a variable, see below |
 | The author's keys | no, see below | no, see below |
 | Proxy and certificate settings | yes | yes |
-| Can write to | the worktree, and commits and branches in the author's repository | its own checkout |
-| Home and `/tmp` | empty at first, shared by all agents, gone afterwards; the home keeps their sessions of Claude Code for the rounds | empty at first, gone afterwards |
+| Can write to | the worktree, and commits and branches in the author's repository | the same |
+| Home and `/tmp` | empty at first, shared by all agents and gates of the run, gone afterwards; the home keeps the sessions of Claude Code for the rounds | the same |
 | Network | open | open |
 
 - **The target repository can let more in.** When its default branch has a `.sandcastle/.env`, Sandcastle
@@ -259,9 +261,11 @@ flowchart LR
   not written. The rest of the author's home is not there.
 - **An agent can write to the author's repository**, because a worktree shares its git directory. Sandcastle
   makes the configuration and the hooks there read-only. The script does not rely on that: after the
-  first agent has started, its own git works in the delivery clone and only fetches from the repository.
-- **The delivery clone holds the address of `origin`**, and so does each checkout for the gate. An address
-  with a password would therefore show it inside, so a run with one does not start.
+  first gate or agent has started, its own git works in the delivery clone and only fetches from the repository.
+- **The configuration of the repository shows the address of `origin`** inside. An address with a password
+  would show that too, so a run with one does not start.
+- **Agents and gate share a home.** The script gives the token to the agents only, but a gate can find what an
+  agent wrote down there.
 - **No session of Claude Code is copied out of the sandbox**, because it can hold the token.
 - **What an agent says is text.** The script quotes it in the pull request, in the review log and in the
   prompt of the next agent, and never runs it.

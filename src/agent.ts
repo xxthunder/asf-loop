@@ -31,9 +31,9 @@ export interface Answer {
 }
 
 const IDLE_TIMEOUT_SECONDS = 1200;
-/** Git for a script in the sandbox, without what an agent could have set up to run along. */
+/** Git for a script in the sandbox, without what an agent could have set up to run along or to replace a commit. */
 const SANDBOX_GIT =
-  'git() { command git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false "$@"; }';
+  'git() { command git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false -c commit.gpgSign=false "$@"; }';
 
 /**
  * The one place that says how Claude Code is started. The session stays in the sandbox: Sandcastle would
@@ -187,28 +187,39 @@ export async function restore(run: Run, sandbox: Sandbox, tests: string, paths: 
 }
 
 /**
- * Puts the worktree on the run's branch at a commit, whatever the reviewer did there. Files that git
+ * Puts the worktree on the run's branch at a commit, whatever an agent or the gate did there. Files that git
  * ignores stay, because installed dependencies are among them. In the sandbox for the same reason as
  * `commitLeftovers`, so where the branch is has to be checked outside.
  */
 export async function reset(run: Run, sandbox: Sandbox, commit: string): Promise<void> {
   // First what was left open; without such a thing these commands change nothing. Then HEAD, so that no other
-  // branch moves. The second -f of `clean` is for a repository in a new folder. The loop is for submodules and
-  // other repositories in this one: a commit checked out there would get into the implementer's next commit.
-  // A prefix, or an error in its place, says that there is no repository at the path. One without a commit
-  // stays as it is, because there is nothing in it to deliver.
+  // branch moves. `settle` calls itself for submodules and other repositories in this one, each in a shell of
+  // its own: a commit checked out there would get into the implementer's next commit, and a change there could
+  // make the gate green. In detail:
+  // - A reset leaves files alone that git was told to skip, which is right in a sparse checkout only.
+  // - The second -f of `clean` is for a repository in a new folder. It fails on a read-only folder, as a package
+  //   cache leaves one, until its rights are changed.
+  // - A prefix, or an error in its place, says that there is no repository at the path. One without a commit
+  //   stays as it is, because there is nothing in it to deliver.
   const { exitCode, stderr } = await sandbox.exec(`
     ${SANDBOX_GIT}
+    settle() {
+      { test "$(git config --type=bool core.sparseCheckout)" = true ||
+        git ls-files -t | sed -n 's/^S //p' | git update-index --no-skip-worktree --stdin; } &&
+      git reset --quiet --hard "$1" &&
+      { git clean --quiet -d -f -f 2> /dev/null || {
+        git ls-files --others --exclude-standard --directory -z | xargs -0 sh -c '
+          for path; do chmod u+rwx -- "$(dirname -- "$path")"; chmod -R u+rwX -- "$path"; done' sh
+        git clean --quiet -d -f -f; }; } &&
+      git -c core.quotePath=false ls-files --stage | sed -n '/^160000 /p' | while read -r mode recorded stage path; do
+        test -z "$(git -C "$path" rev-parse --show-prefix 2>&1)" || continue
+        git -C "$path" rev-parse --quiet --verify HEAD > /dev/null || continue
+        (cd "./$path" && git update-ref --no-deref HEAD "$recorded" && settle "$recorded") || exit 1
+      done
+    }
     for command in rebase am cherry-pick; do git $command --quit; done > /dev/null 2>&1
     test ! -e "$(git rev-parse --git-path BISECT_LOG)" || git bisect reset HEAD > /dev/null 2>&1
-    git symbolic-ref HEAD refs/heads/${run.branch} &&
-    git reset --quiet --hard ${commit} &&
-    git clean --quiet -d -f -f &&
-    git -c core.quotePath=false ls-files --stage | while read -r mode recorded stage path; do
-      test "$mode" = 160000 && test -z "$(git -C "$path" rev-parse --show-prefix 2>&1)" || continue
-      git -C "$path" checkout --quiet --force --detach "$recorded" && git -C "$path" clean --quiet -d -f -f ||
-        ! git -C "$path" rev-parse --quiet --verify HEAD > /dev/null || exit 1
-    done`);
+    git symbolic-ref HEAD refs/heads/${run.branch} && settle ${commit}`);
   if (exitCode !== 0) throw new Error(firstLine(stderr));
 }
 

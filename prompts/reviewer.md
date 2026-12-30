@@ -52,7 +52,8 @@ Start from the diff. Look at code outside it to check a risk that you can name, 
 a function whose behaviour changes. Do the whole review yourself.
 
 The script runs the gate `{{GATE}}` after your review, so leave the whole gate to it. Run a single test
-only where reading leaves a question open that this test answers.
+only where reading leaves a question open that this test answers. The dependencies are installed, so do not
+install them again.
 
 Review the change as a whole and not the commits on the branch: the script folds them into one, with the
 implementer's commit message. The status of the item and its ticks belong to the author.

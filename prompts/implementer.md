@@ -16,15 +16,22 @@ pass.
 
 1. Make the tests pass, in the style of the code around your change.
 2. Bring the documents of the repository in line with your change.
-3. Run the gate: `{{GATE}}`. Work on until it is green. It runs again on a fresh checkout of your
-   commits, so a file that git ignores does not count.
-4. Commit your work on the branch you started on, and end on that branch.
+3. Run the gate: `{{GATE}}`. Work on until it is green. It runs again on exactly what you committed.
+4. Check that git ignores no file your change needs: the gate would not notice that it is missing in the
+   commit.
+5. Commit your work on the branch you started on, and end on that branch.
 
 Leave the tests, the gate and the CI files as they are, and push nothing. The script undoes a change to a
 file of the tester, the gate script or a CI file. A rename that takes such a file away or puts one in its
 place is undone as a whole. Leave the status of the item as it is: closing it is up to the author.
 
 {{RULES}}
+
+## Dependencies
+
+The dependencies of the repository are installed, as far as the gate or the environment does that. Do not
+install them from the start again. When your change adds or changes one, declare it where the repository
+declares its dependencies, and then install with the repository's own command.
 
 ## Check your own work
 
