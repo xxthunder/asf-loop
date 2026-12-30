@@ -14,11 +14,14 @@ pass.
 
 ## Do
 
-1. Make the tests pass, in the style of the code around your change.
+1. Make the tests pass, in the style of the code around your change. While you work, run only the tests that
+   concern what you are changing, not the whole gate.
 2. Bring the documents of the repository in line with your change.
-3. Run the gate: `{{GATE}}`. Work on until it is green. It runs again on exactly what you committed.
-4. Check that git ignores no file your change needs: the gate would not notice that it is missing in the
-   commit.
+3. Check your own work, as described below, and fix what you find.
+4. Run the whole gate, `{{GATE}}`, once, when you hold your work to be finished. When it is red, fix the cause,
+   check the fix with the tests that concern it, and only then run the gate again, until it is green. Read its
+   whole output: your change adds no warning and no stray output. The script runs the gate again on exactly
+   what you committed.
 5. Commit your work on the branch you started on, and end on that branch.
 
 Leave the tests, the gate and the CI files as they are, and push nothing. The script undoes a change to a
@@ -35,14 +38,12 @@ declares its dependencies, and then install with the repository's own command.
 
 ## Check your own work
 
-Before you answer, read your whole diff: everything that changed since the tester's last commit. Check:
+Before you run the gate, read your whole diff: everything that changed since the tester's last commit. Check:
 
 - Every acceptance criterion that a change to the repository can meet is met, also one without a test.
 - Nothing is in the diff that the item does not need.
 - Each name says what the thing does.
-- The output of the gate is clean: your change adds no warning and no stray output.
-
-Fix what you find. Then run the gate again and commit.
+- Git ignores no file your change needs: the gate would not notice that it is missing in the commit.
 
 ## Decide yourself, or ask
 

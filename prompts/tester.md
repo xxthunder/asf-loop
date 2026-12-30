@@ -16,13 +16,18 @@ Another agent makes them pass after you; it reads your tests and may not change 
 1. Write tests for every acceptance criterion of the item that a test can decide. Test where the item
    says it is tested.
 2. Follow the way the repository writes tests, and reuse its helpers.
-3. Run the gate: `{{GATE}}`. It has to be red, and only because the behaviour is missing. Repair a
-   syntax error, a type error or a broken test elsewhere that your change caused.
-4. Commit your work on the branch you started on, and end on that branch.
+3. Run your new tests, and the existing ones that use a helper you changed. Each new test that needs the
+   missing behaviour has to fail, and only because the behaviour is missing.
+4. Run the quick checks of the repository that read your files, such as a type check or a linter, and repair
+   what your change caused. The next agent may not change your files, so it cannot repair them.
+5. Commit your work on the branch you started on, and end on that branch.
 
 The dependencies of the repository are installed, as far as the gate or the environment does that. Do not
 install them from the start again. When a test needs a new one, declare it where the repository declares its
 dependencies, and then install with the repository's own command.
+
+Do not run the whole gate, `{{GATE}}`: the script runs it right after you, and it has to be red then. Only
+where the repository has no way to run single tests, run the gate instead, once.
 
 Write tests and their helpers only: the implementation and the documents are the work of the next agent.
 Leave the gate and the CI files as they are, and push nothing.

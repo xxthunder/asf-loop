@@ -148,6 +148,7 @@ Decided by the author on 2026-12-30:
 - **DEMO-002 is compared too, next to XAS-115.** The skill has built this same item seven times, with every run measured. XAS-115 has never been built, so it can only be compared with runs of other items.
 - **A run works in the dev container of its repository.** This corrects the decision of 2026-12-28, which left dev containers for later. [ASFL-001m](asfl-001m.md) builds it, and [ADR-0008](../adr/0008-the-dev-container-is-the-sandbox-where-a-repository-has-one.md) has the reasons.
 - **The dependencies are installed once in a run, and the gate runs in the agents' worktree.** [ASFL-001l](asfl-001l.md) builds it, and [ADR-0007](../adr/0007-the-gate-runs-in-the-agents-worktree.md) has the reasons.
+- **An agent runs the whole gate only once, at the end.** Until then the implementer runs the tests that concern its change. The tester runs only its own tests and quick checks, because the script runs the gate right after it. In the UAT of [ASFL-001l](asfl-001l.md), agents had run three of the six gates. Tried on the same day in two runs with Claude, each with one review round: five gates, two of them by agents. A run with one review round had seven before.
 - **The order**: ASFL-001l, ASFL-001m, then [ASFL-001h](asfl-001h.md), which adds more gates to a run. The comparison with DEMO-002 needs the dev container.
 
 ## Technical notes
