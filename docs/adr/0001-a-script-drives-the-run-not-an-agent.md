@@ -37,4 +37,9 @@ gate.
 - A rule of the loop becomes code with a test. Until it does, it stands only in a prompt.
 - The script handles only the cases it was written for. At any other it stops and leaves the decision
   to the author.
+- Nobody rules between the reviewer and the implementer. In the skill, the leading session sets minor
+  findings aside, rules on a finding that contradicts the plan, and rules on what is left after the last
+  round. The script passes on every finding. The implementer can object, the reviewer decides again, and
+  what is left goes to the author. A reviewer that insists on a wrong finding can therefore cost a round or
+  a wrong change.
 - The skill and the script exist side by side, and the skill has to be kept working.

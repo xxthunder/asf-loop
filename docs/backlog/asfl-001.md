@@ -112,6 +112,8 @@ A stop delivers nothing, the finished tasks included. It names its reason. Branc
 - [ ] Nothing an agent can write is executed outside the sandbox: a git hook or git configuration planted by an agent has no effect when the script commits, folds and pushes; a test covers it
 - [ ] This repository has a `scripts/gate` of its own, and its CI runs the same checks on a pull request
 - [ ] The run has taken [XAS-115](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-115.md) to an open pull request, and one item of a repository with `fast-forward` onto its default branch. For XAS-115, the review findings, the fix rounds and the author's UAT are compared with the last runs of the skill `closed-loop`, and the result stands in this item
+- [ ] The run has taken [DEMO-002](https://github.com/xxthunder/asf-closed-loop-demo/blob/develop/docs/backlog/demo-002.md) to an open pull request with a green CI. Its times, review findings, rounds, tokens and the author's UAT are compared with the seven runs of the skill in [XAS-092](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-092.md), and the result stands in this item
+- [ ] Both comparisons say how many findings were wrong or not worth a round, and what became of them. From that the author decides whether a fresh agent has to rule on the findings an implementer disputes
 
 ## Scope decisions
 
@@ -140,6 +142,11 @@ Decided by the author on 2026-12-29:
 - **The skill `closed-loop` stays for repositories whose gate needs Windows itself.** This corrects the decision of 2026-12-28 that it goes. Sandcastle has no sandbox for Windows, and a run without one would give the agents the author's keys. The skill is kept working, not extended.
 - **The repository says which loop builds it**, in its section `Closed loop`; without a word it is the skill. So the repositories change over one by one, and the author starts both in the same way.
 
+Decided by the author on 2026-12-30:
+
+- **The reviewer's findings go to the implementer without a judge in between.** In the skill, the leading session can rule on them. [ADR-0001](../adr/0001-a-script-drives-the-run-not-an-agent.md) names what is lost. If the comparisons show that wrong findings do harm, a fresh agent rules on the disputed ones, as the fresh tester does for a disputed test; the script still decides the order and the end.
+- **DEMO-002 is compared too, next to XAS-115.** The skill has built this same item seven times, with every run measured. XAS-115 has never been built, so it can only be compared with runs of other items.
+
 ## Technical notes
 
 ### Testing
@@ -157,6 +164,8 @@ One seam, agreed with the author on 2026-12-28: **the command itself**. A test b
 
 ### Known limits
 
+- The gate of DEMO-002's repository does not run in the sandbox yet, tried on 2026-12-30. Poetry, installed with `uv tool`, does not start there, because the sandbox does not show the Python that `uv` installed for it. The compilers, CMake and Ninja lie in the home of the author, which the sandbox does not show. The gate would install them again on each run, about 1.4 GB, into a home that is kept in memory.
+- The gate of DEMO-002's repository is stricter than in the seven runs of the skill: since DEMO-007 a failed selftest turns it red. The comparison has to say so.
 - The script runs on Linux and WSL2 with Bubblewrap. [ASFL-001j](asfl-001j.md) adds macOS with Seatbelt.
 - The network is open in the Bubblewrap sandbox: an agent reaches the internet and the local network. This is acceptable while the author picks each item. It has to be closed before runs start unattended.
 - The token for Claude has to be in the sandbox, so an agent can read it.
