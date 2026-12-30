@@ -14,7 +14,7 @@ As the author of a refined backlog item, I want one command that has the item bu
 
 Today the closed loop is a skill: prose that an agent reads and follows. The agent decides at every step what comes next, whether a rule applies and when it is done. Nothing but the text keeps it to the order, and it runs on the author's machine with the author's keys.
 
-This item moves the loop into a script on top of [Sandcastle](https://github.com/mattpocock/sandcastle). The script decides the order and the end. Agents do the work inside a sandbox, each with a prompt of its own. The rules of the loop stay; code enforces them instead of prose. It takes the place of the skill `closed-loop` in [xxthunder-agentic-skills](https://github.com/xxthunder/xxthunder-agentic-skills) for every repository whose gate runs on Linux, WSL2 or macOS. A repository whose gate needs Windows itself keeps the skill.
+This item moves the loop into a script on top of [Sandcastle](https://github.com/mattpocock/sandcastle). The script decides the order and the end. Agents do the work inside a sandbox, each with a prompt of its own. The rules of the loop stay; code enforces them instead of prose. It takes the place of the skill `closed-loop` in [xxthunder-agentic-skills](https://github.com/xxthunder/xxthunder-agentic-skills) for every repository whose gate runs on Linux or WSL2. A repository whose gate needs Windows itself keeps the skill.
 
 ### The run
 
@@ -149,6 +149,7 @@ Decided by the author on 2026-12-30:
 - **A run works in the dev container of its repository.** This corrects the decision of 2026-12-28, which left dev containers for later. [ASFL-001m](asfl-001m.md) builds it, and [ADR-0008](../adr/0008-the-dev-container-is-the-sandbox-where-a-repository-has-one.md) has the reasons.
 - **The dependencies are installed once in a run, and the gate runs in the agents' worktree.** [ASFL-001l](asfl-001l.md) builds it, and [ADR-0007](../adr/0007-the-gate-runs-in-the-agents-worktree.md) has the reasons.
 - **An agent runs the whole gate only once, at the end.** Until then the implementer runs the tests that concern its change. The tester runs only its own tests and quick checks, because the script runs the gate right after it. In the UAT of [ASFL-001l](asfl-001l.md), agents had run three of the six gates. Tried on the same day in two runs with Claude, each with one review round: five gates, two of them by agents. A run with one review round had seven before.
+- **macOS is not part of this epic any more.** It needs a run on a Mac, and nothing here waits for it: [ASFL-002](asfl-002.md).
 - **The order**: ASFL-001l, ASFL-001m, then [ASFL-001h](asfl-001h.md), which adds more gates to a run. The comparison with DEMO-002 needs the dev container.
 
 ## Technical notes
@@ -170,7 +171,7 @@ One seam, agreed with the author on 2026-12-28: **the command itself**. A test b
 
 - The gate of DEMO-002's repository does not run in the sandbox yet, tried on 2026-12-30. Poetry, installed with `uv tool`, does not start there, because the sandbox does not show the Python that `uv` installed for it. The compilers, CMake and Ninja lie in the home of the author, which the sandbox does not show. Each gate would install them again, about 1.4 GB, into a home that is kept in memory. [ASFL-001m](asfl-001m.md) solves this with the repository's dev container.
 - The gate of DEMO-002's repository is stricter than in the seven runs of the skill: since DEMO-007 a failed selftest turns it red. The comparison has to say so.
-- The script runs on Linux and WSL2 with Bubblewrap. [ASFL-001j](asfl-001j.md) adds macOS with Seatbelt.
+- The script runs on Linux and WSL2 with Bubblewrap. macOS with Seatbelt is an item of its own, [ASFL-002](asfl-002.md).
 - The network is open in the Bubblewrap sandbox: an agent reaches the internet and the local network. This is acceptable while the author picks each item. It has to be closed before runs start unattended.
 - The token for Claude has to be in the sandbox, so an agent can read it.
 - The worktree and the repository's git directory are writable from the sandbox. A git command outside would run hooks and settings from there, which is why a criterion rules that out. A separate clone for the push, with hooks off, is one way. A repository's own commit hooks, such as a check of the message, can still run where the fold happens inside the sandbox.

@@ -10,8 +10,8 @@
 ## Table of Contents
 
 ### Open
+- [ASFL-002 — A run works on macOS too, in the Seatbelt sandbox](asfl-002.md)
 - [ASFL-001m — A run works in the dev container of its repository](asfl-001m.md)
-- [ASFL-001j — A run works on macOS too, in the Seatbelt sandbox](asfl-001j.md)
 - [ASFL-001h — A run works through the tasks of a story](asfl-001h.md)
 - [ASFL-001f — A run delivers onto the default branch where the repository says fast-forward](asfl-001f.md)
 - [ASFL-001d — An implementer can dispute a test, and a fresh tester decides](asfl-001d.md)
@@ -28,6 +28,9 @@
 - [ASFL-001c — The implementer cannot touch the tests and gets two tries at a red gate](asfl-001c.md)
 - [ASFL-001b — A run builds an item and delivers it as a pull request](asfl-001b.md)
 - [ASFL-001a — A run that cannot start says why, and one that can starts from a green gate](asfl-001a.md)
+
+### Superseded
+- [ASFL-001j — A run works on macOS too, in the Seatbelt sandbox](asfl-001j.md)
 
 ---
 

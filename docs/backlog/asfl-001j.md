@@ -1,11 +1,13 @@
 ---
-status: Open
+status: Superseded (2026-12-30)
 priority: Medium
 component: "the sandbox, the README"
 blocked_by: [ASFL-001g]
 ---
 
 # [ASFL-001j] A run works on macOS too, in the Seatbelt sandbox
+
+Replaced by [ASFL-002](asfl-002.md), which stands outside the epic.
 
 ## Summary
 

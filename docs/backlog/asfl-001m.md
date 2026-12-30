@@ -1,7 +1,7 @@
 ---
 status: Open
 priority: Medium
-component: "`src/sandbox.ts`, `src/check-sandbox.ts`, the start of a run"
+component: "`src/sandbox.ts`, `src/check-sandbox.ts`, `src/start.ts`"
 blocked_by: [ASFL-001l]
 ---
 
@@ -19,6 +19,8 @@ From now on a run creates a container of its own from that definition, on its wo
 
 A dev container that the author already has for the repository is not touched.
 
+The start of a run gets lighter as well. To read the item and the rules, it checks out the whole repository into the folder for temporary files, which is in memory on many Linux machines. With the repository of 1.2 GB measured in [ASFL-001l](asfl-001l.md), this takes 1.2 GB there. From now on the start gets only the files it reads.
+
 ## Acceptance criteria
 
 - [ ] A run in a repository with a dev container works in a container built from its definition, with its features, its user and its create commands; the first gate starts after they have run
@@ -33,6 +35,7 @@ A dev container that the author already has for the repository is not touched.
 - [ ] When the work changes the dev container, the section Open of the evidence package says that the run used the old one
 - [ ] The gate of [asf-closed-loop-demo](https://github.com/xxthunder/asf-closed-loop-demo) is green in a run on its base. The times to create the container and for each gate stand in this item
 - [ ] A repository without a dev container is built as before
+- [ ] The start of a run does not check out the whole repository a second time. The space it needs in the folder for temporary files and the time to the first gate are measured before and after with a repository of at least 1 GB, and the result stands in this item
 
 ## Scope decisions
 
@@ -42,6 +45,7 @@ Decided by the author on 2026-12-30:
 - **The official tool creates the container**: [`@devcontainers/cli`](https://github.com/devcontainers/cli), in a fixed version. The script removes the container itself, because the tool cannot.
 - **`initializeCommand` is allowed; extra mounts, `privileged` and Docker Compose are not.** The first is common, and the author's own tools run it too. The others could show the container the author's keys, or need more than one container.
 - **No repository has to change for a run**, and nothing is installed into its image for Claude Code.
+- **The checkout at the start of a run belongs to this item**, because both change how a run starts.
 - Not included: a cache for downloads between runs. The built image is used again, but the create commands run in full once in each run. If the measured time is too long, a cache becomes an item of its own.
 
 ## Technical notes
