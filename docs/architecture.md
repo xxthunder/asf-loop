@@ -260,8 +260,12 @@ sequenceDiagram
 - **The remover is a process of its own** that waits for the end of its input. So the container goes also when
   the command is killed. It finds the container by the label of the run, which no other container has, and tries
   until none is left. The tool has no command for this.
-- **The tool is started again when it says nothing for a minute at its start.** It downloads a list from
-  containers.dev there without a time limit, and a proxy can hold that up. After three tries the run does not start.
+- **The tool is started again when it says nothing for a minute.** It downloads a list from containers.dev and
+  asks the registry of each feature without a time limit, and a proxy can hold that up. Reading the definition, any
+  minute of silence counts, as the tool says a line for each feature before it asks. This holds until the tool
+  cannot read the image at its registry: it then pulls the image without showing how far it is, and that may take
+  as long as it needs. Creating, only the silence at the start counts, because a build can be silent for long. A try
+  that is given up ends the tool and all it started. After three tries the run does not start.
 - **Another run can push the pull of its item while the container is created.** Then the start makes its own
   pull again on top. After any other change on the default branch the run does not start.
 

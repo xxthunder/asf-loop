@@ -38,9 +38,11 @@ const OF_THE_SHELL = ["_", "PWD", "OLDPWD", "SHLVL"];
 /** The end of what the tool printed that is shown when it fails. */
 const SHOWN_CHARACTERS = 10_000;
 
-/** How long the tool may say nothing at its start, on a machine under load too, and how often. */
+/** How long the tool may say nothing, on a machine under load too, and how often it is tried. */
 const SILENCE_MS = 60_000;
 const SILENT_TRIES = 3;
+/** What the tool says right before it pulls an image to read it. */
+const PULLS_NEXT = "Error fetching image details: ";
 
 /** How often the container is asked for and removed until it is gone: Podman can fail on a machine under load. */
 const REMOVE_TRIES = 60;
@@ -125,10 +127,8 @@ export async function openDevContainer(
   let sandbox: Sandbox | undefined;
   try {
     const where = ["--workspace-folder", worktree, "--config", join(worktree, definition), "--id-label", label];
-    const tool = (command: string, args: readonly string[]): Promise<string> =>
-      runTool([command, ...where, ...args], signal);
     const read = async (...args: string[]): Promise<Record<string, Configuration>> =>
-      JSON.parse(await tool("read-configuration", ["--docker-path", engine, ...args]));
+      JSON.parse(await runWithoutSilence(["read-configuration", ...where, "--docker-path", engine, ...args], signal));
 
     // First the definition alone, because the tool cannot merge every one that has to be refused.
     const { configuration = {}, workspace = {} } = await read();
@@ -175,11 +175,11 @@ export async function openDevContainer(
       { mode: 0o755 },
     );
     const up = ["up", ...where, "--docker-path", engineFile, "--skip-post-attach"];
-    const { containerId, remoteUser } = JSON.parse(await createContainer(up, signal, remover));
+    const { containerId, remoteUser } = JSON.parse(await runWithoutSilence(up, signal, remover));
     remover.created();
     // The variables as the definition wants them, asked for before an agent can change anything the tool reads.
     const inside = ["--docker-path", engine, "--container-id", containerId];
-    const env = await tool("exec", [...inside, "cat", "/proc/self/environ"]);
+    const env = await runTool(["exec", ...where, ...inside, "cat", "/proc/self/environ"], signal);
     const defined = variables(env);
     container = new Container(engine, containerId, remoteUser, root, {
       ...defined,
@@ -274,29 +274,44 @@ function startRemover(engine: string, label: string, folder: string): Remover {
 }
 
 /**
- * Creates the container with the tool, and starts the tool again when it says nothing. It first downloads a list
- * from containers.dev, without a time limit, so a proxy that holds this up once would hold up the run for ever.
- * Until then the tool has said only its version, and has created nothing.
+ * Runs the tool to its end, and starts it again when it is silent. It first downloads a list from containers.dev, and
+ * asks the registry of each feature, without a time limit, so a proxy that holds this up once would hold up the
+ * run for ever. Creating, only the silence at the start counts, because a build can be silent for long, and
+ * until then the tool has created nothing. Reading, any minute of silence counts: the tool says a line for each
+ * feature before it asks the registry. That ends when the tool cannot read the image at its registry: it then pulls
+ * the image and keeps that output to itself, and a limit would end a pull that goes on. The remover is for creating:
+ * it ends the tool when the run ends.
  */
-async function createContainer(args: readonly string[], signal: AbortSignal, remover: Remover): Promise<string> {
+async function runWithoutSilence(args: readonly string[], signal: AbortSignal, remover?: Remover): Promise<string> {
   for (let tries = 1; ; tries++) {
     const silence = new AbortController();
-    const timer = setTimeout(() => silence.abort(), SILENCE_MS);
+    let timer = setTimeout(() => silence.abort(), SILENCE_MS);
+    // Output can still arrive after the try is over; it must not arm the timer again.
+    let over = false;
     let group: number | undefined;
     try {
       return await runTool(args, AbortSignal.any([signal, silence.signal]), {
-        started: (pid) => remover.creating((group = pid)),
+        // Without a remover the tool is ended by runTool, whatever ends it.
+        started: remover && ((pid) => remover.creating((group = pid))),
         said: (text) => {
-          if (text.trimEnd().includes("\n")) clearTimeout(timer);
+          if (over) return;
+          if (remover === undefined) {
+            clearTimeout(timer);
+            if (!text.includes(PULLS_NEXT)) timer = setTimeout(() => silence.abort(), SILENCE_MS);
+          } else if (text.trimEnd().includes("\n")) clearTimeout(timer);
         },
       });
     } catch (error) {
       if (signal.aborted || !silence.signal.aborted) throw error;
       if (group !== undefined) process.kill(-group, "SIGKILL");
       if (tries === SILENT_TRIES) {
-        throw new Error("the tool for dev containers does not go on: does the proxy let it reach containers.dev?");
+        throw new Error(
+          "the tool for dev containers does not go on: " +
+            "does the proxy let it reach containers.dev and the registries of the features?",
+        );
       }
     } finally {
+      over = true;
       clearTimeout(timer);
     }
   }
