@@ -37,6 +37,13 @@ A review of [ASFL-001m](asfl-001m.md) on 2026-12-30, after its code had reached 
 - [ ] A change on the default branch during the start is treated the same for an item that is Open and one that is In Progress, and the architecture says what happens
 - [ ] It is tried whether reading the definition can hang behind a proxy that does not answer, with a feature from a registry. If it can, it gets the same limit as the creation; if not, the result stands in this item
 
+## Scope decisions
+
+Decided by the author on 2026-12-31:
+
+- **A `.devcontainer` that is a symbolic link stops the start**, and the message names the link. The run does not follow it: that is simpler, and a link that leads out of the repository would have to be refused anyway.
+- **An item that is In Progress follows the rule of an Open one** when the default branch moves during the start. Changes to other items of the backlog do not matter. After any other change the run does not start and says to start it again. What moves later in the run is not part of this item.
+
 ## Technical notes
 
 - Bug 1: `openDevContainer` in `src/dev-container.ts` calls `handBackFiles` after `createContainer` and after the check for git. The remover finds the container by its label, so it could give the files back itself before each removal. `removeWork` in `src/start.ts` throws inside the `catch` and so replaces the first error.
