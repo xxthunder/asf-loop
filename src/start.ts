@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import type { Sandbox } from "@ai-hero/sandcastle";
 import { BACKLOG, type Item, readItem, startItem } from "./backlog.ts";
 import { PartialCheckout } from "./checkout.ts";
@@ -42,8 +43,9 @@ export interface Started {
 }
 
 /**
- * The steps Check and Pull, and the branch, worktree and sandbox of the step Base. The push of the pull comes
- * last, so that whatever fails here leaves the item, the branches and the remote as they were.
+ * The steps Check and Pull, and the branch, worktree and sandbox of the step Base. The second look at the
+ * default branch and the push of the pull come last, so that whatever fails here leaves the item, the branches
+ * and the remote as they were.
  */
 export async function start(itemId: string, repoPath: string, signal: AbortSignal): Promise<Started> {
   const repo = git(repoPath, "rev-parse", "--show-toplevel");
@@ -76,7 +78,7 @@ export async function start(itemId: string, repoPath: string, signal: AbortSigna
       git(repo, "worktree", "add", "--quiet", worktree, branch);
       opened = await open();
       signal.throwIfAborted();
-      if (base !== tip) base = await pushPull(repo, item, { defaultBranch, tip }, base, worktree);
+      base = await settleBase(repo, item, { defaultBranch, tip }, base, worktree, signal);
     } catch (error) {
       await opened?.sandbox.close();
       removeWork(repo, branch, worktree);
@@ -157,35 +159,81 @@ function commitPull(checkout: string, item: Item): void {
 }
 
 /**
- * Pushes the pull and returns its commit. A dev container takes its time, and another run can have pushed the pull
- * of its item meanwhile. Then the pull is made again on top of that, for the worktree too. After any other change
- * what was read at the start may be out of date, so the run does not start.
+ * Puts the run on the default branch as it is now, with the pull of an Open item pushed, and returns its base. A dev
+ * container takes its time, and somebody can have changed the default branch meanwhile, for example another run
+ * that pushed the pull of its item. After a change to other items the branch and the worktree go onto the new
+ * tip, with the pull made again on top. After any other change what was read at the start may be out of date, so
+ * the run does not start. `base` is the pull on top of the tip that was read, or that tip where there is no pull.
+ * An interrupt counts until the remote has taken the pull, or without a pull until the last look at the default
+ * branch.
  */
-async function pushPull(repo: string, item: Item, read: Remote, pull: string, worktree: string): Promise<string> {
-  const tracking = trackingRef(read.defaultBranch);
-  // Before the push, so that a failure here leaves the remote as it was.
-  git(repo, "update-ref", tracking, pull);
-  try {
-    git(repo, "push", "--quiet", "origin", `${pull}:refs/heads/${read.defaultBranch}`);
-    return pull;
-  } catch (error) {
-    git(repo, "update-ref", tracking, read.tip);
+async function settleBase(
+  repo: string,
+  item: Item,
+  { defaultBranch, tip }: Remote,
+  base: string,
+  worktree: string,
+  signal: AbortSignal,
+): Promise<string> {
+  const tracking = trackingRef(defaultBranch);
+  const hasPull = base !== tip;
+  let refused: unknown;
+  for (;;) {
     const now = readRemote(repo);
-    if (now.tip === read.tip) throw error;
+    // The remote can have taken a push that failed here, for example because its answer was lost.
+    if (refused !== undefined && now.tip === base) {
+      git(repo, "update-ref", tracking, base);
+      return base;
+    }
+    await letSignalsIn();
+    signal.throwIfAborted();
+    const changed = new Error(`the default branch ${defaultBranch} changed during the start: start the run again`);
+    if (now.defaultBranch !== defaultBranch) throw changed;
+    if (now.tip === tip) {
+      if (refused !== undefined) throw refused;
+      if (!hasPull) return base;
+      // Before the push, so that a failure here leaves the remote as it was.
+      git(repo, "update-ref", tracking, base);
+      try {
+        // Only onto the tip that was read: after a reset since the look, the push would put back what was dropped.
+        const lease = `--force-with-lease=refs/heads/${defaultBranch}:${tip}`;
+        git(repo, "push", "--quiet", lease, "origin", `${base}:refs/heads/${defaultBranch}`);
+        return base;
+      } catch (error) {
+        git(repo, "update-ref", tracking, tip);
+        // Somebody can have been faster since the look, so the next one decides.
+        refused = error;
+        continue;
+      }
+    }
     git(repo, "fetch", "--quiet", "--no-tags", "origin", now.tip);
     git(repo, "update-ref", tracking, now.tip);
-    const changed = git(repo, "diff", "--no-renames", "--name-only", "-z", read.tip, now.tip).split("\0").filter(Boolean);
-    if (changed.some((path) => path === item.file || !path.startsWith(`${BACKLOG}/`))) {
-      throw new Error(`the default branch ${read.defaultBranch} changed during the start: start the run again`);
-    }
-    const again = await PartialCheckout.use(repo, now.tip, async (partial) => {
-      partial.bring(BACKLOG);
-      commitPull(partial.dir, item);
-      return git(partial.dir, "rev-parse", "HEAD");
-    });
-    git(worktree, "reset", "--quiet", "--hard", again);
-    return pushPull(repo, item, now, again, worktree);
+    const paths = git(repo, "diff", "--no-renames", "--name-only", "-z", tip, now.tip).split("\0").filter(Boolean);
+    if (paths.some((path) => path === item.file || !path.startsWith(`${BACKLOG}/`))) throw changed;
+    tip = now.tip;
+    base = hasPull ? await pullOnTop(repo, item, tip) : tip;
+    refused = undefined;
+    // In place, because an open sandbox shows this folder.
+    git(worktree, "reset", "--quiet", "--hard", base);
   }
+}
+
+/**
+ * Git runs in calls that this process waits for, and it hears of a signal only when the event loop polls. The first
+ * turn can come before that, the second one cannot.
+ */
+async function letSignalsIn(): Promise<void> {
+  await setImmediate();
+  await setImmediate();
+}
+
+/** Makes the pull of an item on top of a commit and returns it. */
+function pullOnTop(repo: string, item: Item, tip: string): Promise<string> {
+  return PartialCheckout.use(repo, tip, async (partial) => {
+    partial.bring(BACKLOG);
+    commitPull(partial.dir, item);
+    return git(partial.dir, "rev-parse", "HEAD");
+  });
 }
 
 /** Takes back what a start created before it failed; that can be the branch alone. */

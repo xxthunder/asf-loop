@@ -149,11 +149,22 @@ flowchart TD
   submodules of asf-loop are there, and no branch or worktree of an earlier run is in the way.
 - **Setting the item to In Progress** is a commit on the default branch. It is pushed as the last step of
   the start, after the dev container is there, so that whatever fails before leaves the remote as it was. An
-  item that is already In Progress needs no commit.
+  item that is already In Progress needs no commit and no push.
+- **The start looks at the default branch again right before that**, for an Open item and for one In Progress,
+  because the start can take its time. When only other items of the backlog have changed, for example because
+  another run has pushed the pull of its item, the branch and the worktree go onto the new tip, for an Open
+  item with its pull made again on top. That is the base then. After any other change, one to the item itself
+  or another name of the default branch included, the run does not start and says to start it again. A reset is
+  judged by what it changes, like any other move: one that drops only changes to other items lets the run go on.
+  The pull is pushed only onto the tip that was looked at, so it never puts back what somebody has dropped. When
+  the push fails, the start looks once more: the remote can have taken the pull all the same, and the run goes on
+  then. A change after the start is not looked at.
 - **The start reads from a temporary worktree that holds only what it needs**: the backlog, the rule file, the
   gate script, the rubric, and what links among them lead to. Its size does not depend on that of the
   repository.
-- **An interrupt during the start** takes everything back, and the run is not started. Later it is a stop.
+- **An interrupt during the start** takes everything back, and the run is not started. Once the remote has
+  taken the pull of an Open item, the start is not given up any more, and an interrupt is a stop, as it is later.
+  For an item In Progress, the last look at the default branch is that point.
 - **The gate runs three times, and once more for each fix round**, in the worktree and the sandbox of the
   agents. Before each gate the script puts the worktree on the commit to judge, as it does after a review, so
   a file that is not committed cannot make it green. Afterwards it does the same again, so that nothing the
@@ -266,8 +277,9 @@ sequenceDiagram
   cannot read the image at its registry: it then pulls the image without showing how far it is, and that may take
   as long as it needs. Creating, only the silence at the start counts, because a build can be silent for long. A try
   that is given up ends the tool and all it started. After three tries the run does not start.
-- **Another run can push the pull of its item while the container is created.** Then the start makes its own
-  pull again on top. After any other change on the default branch the run does not start.
+- **The default branch can move while the container is created.** When the run goes onto the new tip, as
+  [above](#a-run), the files change in the worktree that the container already shows. The definition is still
+  the one it was created from, because a change to it is one after which the run does not start.
 
 ### The border of the sandbox
 
