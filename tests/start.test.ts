@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { BRANCH, GREEN, gate, read, Target } from "./target.ts";
 
@@ -388,3 +388,58 @@ test("a run of an item In Progress interrupted during the second look at the def
   assert.match(said, /^not started: .*interrupted/m);
   assertNothingStarted(target);
 });
+
+/**
+ * A start that fails late, when the push of the pull is refused, and whose worktree cannot be removed: a smudge
+ * filter on a file that only the worktree checks out leaves a read-only folder with a file in it. The cleanup of
+ * the target makes it writable again, also when the test fails.
+ */
+function targetWithLockedWorktree(t: TestContext): Target {
+  const target = new Target(t, {
+    files: { "scripts/gate": gate(), ".gitattributes": "*.big filter=locking\n", "data/one.big": "a big file\n" },
+  });
+  target.git("config", "filter.locking.smudge", "mkdir -p locked && echo x > locked/file && chmod 555 locked; cat");
+  target.refusePushes("the branch is protected");
+  return target;
+}
+
+const WITHOUT_PERMISSION_TO_LOCK = process.getuid?.() === 0 ? "root can remove a read-only folder" : false;
+
+test(
+  "a start that cannot take back its worktree says why it failed first, then what is left",
+  { skip: WITHOUT_PERMISSION_TO_LOCK },
+  (t) => {
+    // Arrange
+    const target = targetWithLockedWorktree(t);
+
+    // Act
+    const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+    // Assert
+    assert.equal(exitCode, 2, output);
+    const reason = output.search(/^not started: .*the branch is protected/m);
+    const left = output.search(
+      new RegExp(`^left behind: the worktree ${escapeRegExp(target.worktree("ABC-001"))}: .*Permission denied`, "m"),
+    );
+    assert.notEqual(reason, -1, output);
+    assert.notEqual(left, -1, output);
+    assert.ok(reason < left, output);
+  },
+);
+
+test("a start that cannot take back its worktree still removes its branch", { skip: WITHOUT_PERMISSION_TO_LOCK }, (t) => {
+  // Arrange
+  const target = targetWithLockedWorktree(t);
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(exitCode, 2, output);
+  assert.deepEqual(target.localBranches(), ["develop"]);
+  assert.doesNotMatch(output, /^left behind: the branch /m);
+});
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

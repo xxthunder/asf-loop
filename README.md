@@ -231,7 +231,7 @@ work gets the branch `feature/<item-id>-<slug>` and the worktree
 | --- | --- |
 | 0 | The pull request is open. Its link is all there is on standard output |
 | 1 | The run stopped. The message names the reason; nothing was delivered, unless the pull request alone was refused |
-| 2 | The run did not start. The message says what is missing or in the way; in the repository nothing was changed |
+| 2 | The run did not start. The message says what is missing or in the way; in the repository nothing was changed. Where the branch or the worktree could not be taken back, further lines `left behind: ...` name what stays and why. For a dev container, `warning: the dev container may be left; ...` before the message names the command that finds it |
 
 Branch and worktree stay after every run that started; remove them before the next run of the same item.
 The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and so does the review log,

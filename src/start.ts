@@ -6,7 +6,7 @@ import { BACKLOG, type Item, readItem, startItem } from "./backlog.ts";
 import { PartialCheckout } from "./checkout.ts";
 import { listDefinitionPlaces } from "./definition.ts";
 import { findProgram } from "./dev-container.ts";
-import { git } from "./exec.ts";
+import { git, reason } from "./exec.ts";
 import { removeIfEmpty } from "./files.ts";
 import { readGeneralRubric } from "./rubric.ts";
 import { readDelivery, readGate, readRubric, RULE_PATHS } from "./rules.ts";
@@ -80,9 +80,13 @@ export async function start(itemId: string, repoPath: string, signal: AbortSigna
       signal.throwIfAborted();
       base = await settleBase(repo, item, { defaultBranch, tip }, base, worktree, signal);
     } catch (error) {
-      await opened?.sandbox.close();
-      removeWork(repo, branch, worktree);
-      throw error;
+      // Each step on its own: what one of them cannot take back must not hide the reason of the start.
+      const left: string[] = [];
+      await attempt(left, "the sandbox", () => opened?.sandbox.close());
+      await removeWork(left, repo, branch, worktree);
+      if (left.length === 0) throw error;
+      const lines = left.map((line) => `left behind: ${line}`);
+      throw new Error([reason(error), ...lines].join("\n"), { cause: error });
     }
     const run = {
       repo,
@@ -236,13 +240,29 @@ function pullOnTop(repo: string, item: Item, tip: string): Promise<string> {
   });
 }
 
-/** Takes back what a start created before it failed; that can be the branch alone. */
-function removeWork(repo: string, branch: string, worktree: string): void {
-  if (existsSync(worktree)) {
+/**
+ * Takes back what a start created before it failed; that can be the branch alone. Notes what could not be taken
+ * back. Git unregisters a worktree before it deletes the folder, so the branch can go also when the folder cannot
+ * be removed completely.
+ */
+async function removeWork(left: string[], repo: string, branch: string, worktree: string): Promise<void> {
+  await attempt(left, `the worktree ${worktree}`, () => {
+    if (!existsSync(worktree)) return;
     git(repo, "worktree", "remove", "--force", worktree);
     removeIfEmpty(dirname(worktree));
+  });
+  await attempt(left, `the branch ${branch}`, () => {
+    if (git(repo, "for-each-ref", `refs/heads/${branch}`) !== "") git(repo, "branch", "--quiet", "-D", branch);
+  });
+}
+
+/** Runs a step of the cleanup and notes what it leaves when it fails. */
+async function attempt(left: string[], what: string, step: () => unknown): Promise<void> {
+  try {
+    await step();
+  } catch (error) {
+    left.push(`${what}: ${reason(error)}`);
   }
-  if (git(repo, "for-each-ref", `refs/heads/${branch}`) !== "") git(repo, "branch", "--quiet", "-D", branch);
 }
 
 function slug(title: string): string {

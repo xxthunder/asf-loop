@@ -165,6 +165,10 @@ flowchart TD
 - **An interrupt during the start** takes everything back, and the run is not started. Once the remote has
   taken the pull of an Open item, the start is not given up any more, and an interrupt is a stop, as it is later.
   For an item In Progress, the last look at the default branch is that point.
+  Each thing is taken back on its own, and the message names the reason of the start first. What cannot be taken
+  back, the worktree or the branch, follows in lines `left behind: ...` with the reason of each. For a dev
+  container that cannot be removed, `warning: the dev container may be left; ...` stands before the message, with
+  the command that finds it.
 - **The gate runs three times, and once more for each fix round**, in the worktree and the sandbox of the
   agents. Before each gate the script puts the worktree on the commit to judge, as it does after a review, so
   a file that is not committed cannot make it green. Afterwards it does the same again, so that nothing the
