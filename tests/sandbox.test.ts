@@ -472,6 +472,24 @@ test("the check fails on a key in the variables of the dev container, and names 
   assertNoSecret(author, output);
 });
 
+test("the check fails on a password in the variables of the dev container, and names it", IN_A_CONTAINER, async (t) => {
+  // Arrange: the author's variable ends in PASS, and the definition holds its value under a plain name
+  const author = await Author.create(t, { keys: true });
+  const password = "stand-in-db-password";
+  author.env["DB_PASS"] = password;
+  const repo = author.createRepository({ ...IN_THIS_NETWORK, containerEnv: { MISPLACED: password } });
+
+  // Act
+  const { exitCode, output } = await author.check(repo);
+
+  // Assert
+  assert.equal(exitCode, 1, output);
+  assertFailedOnly(ENVIRONMENT, output);
+  assertSays(verdicts(output, "FAILED"), "MISPLACED", output);
+  assert.ok(!output.includes(password), output);
+  assertNoSecret(author, output);
+});
+
 test("the check does not pass where Bubblewrap is missing", async (t) => {
   // Arrange
   const author = await Author.create(t, { keys: true });

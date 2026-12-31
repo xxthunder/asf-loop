@@ -103,6 +103,35 @@ test("neither gate nor container has a token, the agents have the one for Claude
   for (const env of [container, gateEnv, agent]) assert.ok(!env?.includes("forge-token"), env);
 });
 
+test("a definition does not get a password by the name of its variable", IN_A_CONTAINER, (t) => {
+  // Arrange: the names end in PASS or PWD, but the variables of the shell that name the folders are no secrets
+  const passwords = { DB_PASS: "stand-in-db-pass", SSHPASS: "stand-in-sshpass", MYSQL_PWD: "stand-in-mysql-pwd" };
+  const folders = { PWD: "/stand-in/current", OLDPWD: "/stand-in/previous" };
+  const target = new Target(t, {
+    devContainer: {
+      image: DEFINITION.image,
+      containerEnv: {
+        TAKEN_DB: "${localEnv:DB_PASS}",
+        TAKEN_SSH: "${localEnv:SSHPASS}",
+        TAKEN_MYSQL: "${localEnv:MYSQL_PWD}",
+        TAKEN_PWD: "${localEnv:PWD}",
+        TAKEN_OLDPWD: "${localEnv:OLDPWD}",
+      },
+      onCreateCommand: "env > @root@/container.env",
+    },
+  });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo], { ...passwords, ...folders });
+
+  // Assert
+  assert.equal(exitCode, 0, output);
+  const env = read(target.notes, "container.env");
+  for (const password of Object.values(passwords)) assert.ok(!env.includes(password), `${password} is in the environment\n${env}`);
+  assert.ok(env.includes(`\nTAKEN_PWD=${folders.PWD}\n`), env);
+  assert.ok(env.includes(`\nTAKEN_OLDPWD=${folders.OLDPWD}\n`), env);
+});
+
 test("what an agent leaves running is gone when the gate runs", IN_A_CONTAINER, (t) => {
   // Arrange
   const target = new Target(t, {

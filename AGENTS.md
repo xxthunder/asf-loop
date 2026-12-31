@@ -21,7 +21,7 @@ The folders:
   at what it leaves behind. Internal functions have no tests of their own. The tests switch the
   sandbox off with `ASF_LOOP_SANDBOX=off`, except those that look into the real one
   (`network.test.ts`, `sandbox.test.ts`, one in `fix-rounds.test.ts`) and those that run in a real dev
-  container (`dev-container*.test.ts`, two in `sandbox.test.ts`). Where Bubblewrap, or Docker and Podman,
+  container (`dev-container*.test.ts`, some in `sandbox.test.ts`). Where Bubblewrap, or Docker and Podman,
   cannot run, those are skipped, but fail on the CI.
 - `prompts/`: the prompt of each agent, a file of its own, the prompts of a review round and of a fix
   round, and `rules.md`, the author's rules for building, which every agent gets. Its

@@ -175,10 +175,10 @@ What you have to know about it:
 - **`initializeCommand` runs on your machine**, with your rights, once and as the default branch has it. The
   image is built there too. Start a run only in a repository that you trust that far. What either one leaves
   on your machine stays, also when the run does not start.
-- **Variables that hold a key or a token** by their name, such as `GITHUB_TOKEN` or `SSH_AUTH_SOCK`, are missing
-  for the definition: `${localEnv:...}` is empty, and `initializeCommand` cannot sign in with them. A key in a
-  variable with another name can get in through the definition. The check of the sandbox finds it when a
-  variable whose name says that it holds a key has the same value.
+- **Variables that hold a key or a token** by their name, such as `GITHUB_TOKEN`, `SSH_AUTH_SOCK`, `DB_PASS` or
+  `MYSQL_PWD`, are missing for the definition: `${localEnv:...}` is empty, and `initializeCommand` cannot sign in
+  with them. A key in a variable with another name can get in through the definition. The check of the sandbox
+  finds it when a variable whose name says that it holds a key has the same value.
 - **Other rights inside the container**, such as `SYS_PTRACE` or a `securityOpt`, are given.
 - **With Docker that runs as root**, a container is separated from your machine less well than with rootless
   Podman or Docker. When its user is root, what the run creates belongs to root until the container is
