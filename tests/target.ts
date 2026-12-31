@@ -220,8 +220,11 @@ export class Target {
       // A failed test can leave one, and what removes it cannot work once this folder is gone.
       const left = inContainer && ENGINE !== undefined ? this.containers() : [];
       if (left.length > 0) spawnSync(ENGINE ?? "docker", ["rm", "--force", "--volumes", ...left]);
-      // A gate can leave folders that cannot be emptied as they are.
-      spawnSync("chmod", ["-R", "u+rwX", this.root]);
+      // A gate can leave folders that cannot be emptied as they are, and that hide what is in them.
+      const open = (): unknown => spawnSync("chmod", ["-R", "u+rwX", this.root]);
+      open();
+      if (inContainer) this.#giveBackFiles();
+      open();
       rmSync(this.root, { recursive: true, force: true });
     });
     this.repo = join(this.root, "target");
@@ -426,6 +429,13 @@ export class Target {
     return stdout.split("\n").filter((line) => line.includes(this.root)).map((line) => line.split(" ")[0] ?? "");
   }
 
+  /** What belongs to another user than the author, without what is in such a folder. */
+  filesOfOthers(): string[] {
+    const others = ["!", "-user", String(process.getuid?.()), "-print", "-prune"];
+    const { stdout } = spawnSync("find", [this.root, ...others], { encoding: "utf8" });
+    return stdout.split("\n").filter(Boolean);
+  }
+
   /** Puts a shell script in front of a program on the PATH of the command. */
   wrap(program: string, script: string): void {
     writeFileSync(join(this.root, "fakes", program), `#!/bin/sh\n${this.fill(script)}\n`, { mode: 0o755 });
@@ -444,6 +454,18 @@ export class Target {
       timeout: this.#inContainer ? CONTAINER_RUN_TIMEOUT_MS : RUN_TIMEOUT_MS,
     });
     return { exitCode: result.status, stdout: result.stdout, output: result.stdout + result.stderr };
+  }
+
+  /**
+   * Gives the author what a container has left of another user, which can be root: a failed test could not remove
+   * it. A container does it, as root and for this folder alone. The folder itself is the author's, so its owner is
+   * right with every program for containers. When it fails, the rest of the cleanup goes on and says what stays.
+   */
+  #giveBackFiles(): void {
+    if (this.filesOfOthers().length === 0) return;
+    const folder = ["--volume", `${this.root}:${this.root}`];
+    const chown = ["chown", "-R", "-h", `--reference=${this.root}`, this.root];
+    spawnSync(ENGINE ?? "docker", ["run", "--rm", "--network", "none", ...folder, IMAGE, ...chown]);
   }
 
   /** The remote at the path of the URL below `github.com`, where the fake of ssh looks for it. */

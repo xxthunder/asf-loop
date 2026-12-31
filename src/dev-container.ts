@@ -47,9 +47,17 @@ const PULLS_NEXT = "Error fetching image details: ";
 /** How often the container is asked for and removed until it is gone: Podman can fail on a machine under load. */
 const REMOVE_TRIES = 60;
 
+/** How often it is tried to give files back, and how long one try may take: it goes through whole folders. */
+const GIVE_BACK_TRIES = 3;
+const GIVE_BACK_SECONDS = 120;
+/** Says in the run's temporary folder how it is done, as functions for the remover; there before a container is. */
+const GIVE_BACK = "give-back";
+
 /**
  * Takes over the run's temporary folder and its container: when standard input ends, however the command
- * ended, both go. The tool can still be creating the container then, so it is ended first.
+ * ended, both go. The tool can still be creating the container then, so it is ended first. Once nothing can write
+ * any more, the files of other users are given back, with the image the container had. It prints the folders in
+ * which some are left.
  */
 const REMOVER = `
 engine=$1 label=$2 folder=$3
@@ -57,22 +65,41 @@ while read -r line; do tool=$line; done
 remove() {
   found=$("$engine" ps --all --quiet --filter "label=$label") || return 1
   test -n "$found" || return 0
+  seen=$("$engine" container inspect --format '{{.Image}}' $found | head -n 1)
+  image=\${seen:-$image}
   "$engine" rm --force --volumes $found
   return 1
 }
+remove_all() {
+  for i in $(seq ${REMOVE_TRIES}); do
+    remove && return
+    test "$i" -le 2 || sleep 1
+  done
+  return 1
+}
+image=
+left() { :; }
+{
 if test "\${tool:-0}" -gt 0; then
   kill -s TERM -- "-$tool"
   for i in 1 2 3 4 5 6 7 8 9 10; do kill -s 0 -- "-$tool" || break; remove; sleep 0.3; done
   kill -s KILL -- "-$tool"
   sleep 1
 fi 2> /dev/null
-test ! -e "$folder/before-removal" || sh "$folder/before-removal"
-for i in $(seq ${REMOVE_TRIES}); do
-  remove && result=0 && break
-  result=1
-  test "$i" -le 2 || sleep 1
+remove_all
+result=$?
+test ! -e "$folder/${GIVE_BACK}" || . "$folder/${GIVE_BACK}"
+for try in $(seq ${GIVE_BACK_TRIES}); do
+  test "$result" -eq 0 && test -n "$(left)" || break
+  give_back
+  # The container that gives back has the label too, and goes on when its time is over.
+  remove_all
+  result=$?
 done
+left=$(left)
 rm -rf -- "$folder"
+} > /dev/null
+printf '%s' "$left"
 exit $result`;
 
 /** Runs a command, ends what it left running, and says last with which exit code it ended. */
@@ -159,6 +186,7 @@ export async function openDevContainer(
     sandbox = await openSandbox(worktree, provider);
     if (given === undefined) throw new Error("Sandcastle did not ask for the sandbox");
 
+    remover.givesBack(given);
     const certificates = copyCertificates(network, join(folder, "certificates"));
     const engineFile = join(folder, "engine");
     writeFileSync(
@@ -189,7 +217,6 @@ export async function openDevContainer(
       ...(remoteUser === "root" ? { IS_SANDBOX: "1" } : {}),
     });
     await requireProgram(container, "git", "git");
-    if (remoteUser === "root") await handBackFiles(container, engine, containerId, given, folder);
     if (programs["claude"] !== undefined) {
       await requireProgram(container, "claude", "the Claude Code of this machine");
     }
@@ -214,27 +241,6 @@ function trustEveryRepository(env: Readonly<Record<string, string>>): Record<str
   };
 }
 
-/**
- * What root in a container of Docker creates belongs to root on this machine too, and the author could neither
- * change nor remove it. So the remover gives it back before the container goes.
- */
-async function handBackFiles(
-  container: Container,
-  engine: string,
-  id: string,
-  { mounts }: BindMountCreateOptions,
-  folder: string,
-): Promise<void> {
-  const { stdout } = await container.run("pwd; stat -c %u:%g .");
-  const [root = "", owner = ""] = stdout.split("\n");
-  // With rootless Podman the author is root in the container.
-  if (owner.startsWith("0:")) return;
-  const writable = mounts.filter(({ hostPath, sandboxPath, readonly }) => readonly !== true && hostPath === sandboxPath);
-  const paths = [root, ...writable.map(({ sandboxPath }) => sandboxPath)].map(quoted).join(" ");
-  const command = `${engine} exec --user root ${id} chown -R -h ${owner} ${paths} > /dev/null 2>&1\n`;
-  writeFileSync(join(folder, "before-removal"), command);
-}
-
 /** Docker or Podman; the tool takes `docker` too, which can stand for Podman. */
 function findEngine(): string {
   const found = ["docker", "podman"].find((name) => spawnSync(name, ["info"]).status === 0);
@@ -246,6 +252,8 @@ interface Remover {
   /** The tool creates the container, in a process group with this number. */
   readonly creating: (group: number) => void;
   readonly created: () => void;
+  /** After the container is gone, the author gets what it left of another user in what it could write to. */
+  readonly givesBack: (given: BindMountCreateOptions) => void;
   readonly remove: () => Promise<void>;
 }
 
@@ -255,8 +263,10 @@ function startRemover(engine: string, label: string, folder: string): Remover {
     detached: true,
     // The folder the command was started in can go away, and Podman does not work in one that is gone.
     cwd: "/",
-    stdio: ["pipe", "ignore", "ignore"],
+    stdio: ["pipe", "pipe", "ignore"],
   });
+  let left = "";
+  child.stdout.setEncoding("utf8").on("data", (chunk: string) => (left += chunk));
   const ended = new Promise<number | null>((resolve) => child.once("close", resolve).once("error", () => resolve(1)));
   child.stdin.on("error", () => {});
   let removed: Promise<void> | undefined;
@@ -265,12 +275,86 @@ function startRemover(engine: string, label: string, folder: string): Remover {
     if ((await ended) !== 0) {
       console.error(`warning: the dev container may be left; find it with \`${engine} ps --all --filter label=${label}\``);
     }
+    if (left !== "") console.error(`warning: files of another user are left in ${left.replaceAll("\n", ", ")}`);
   };
   return {
     creating: (group) => child.stdin.write(`${group}\n`),
     created: () => child.stdin.write("0\n"),
+    givesBack: (given) => {
+      const script = join(folder, GIVE_BACK);
+      writeFileSync(script, giveBackScript(engine, label, given, script));
+    },
     remove: () => (removed ??= remove()),
   };
+}
+
+/**
+ * What root in a container of Docker creates belongs to root on this machine too, and the author could neither
+ * change nor remove it. Only a container has the rights to change that, so a short one does it, from the image of the
+ * first one: that one is there, but need not have more than a shell, `stat` and `chown`. The image is not trusted, so
+ * the folders have the same mounts in them as in the first one: read-only where that one could only read, and
+ * writable above that, because a folder that is no mount could be renamed with all that is protected in it. It shows a
+ * file of the author, whose owner as seen inside is the right one with rootless Docker or Podman too. The group
+ * stays, because a repository can be shared by one.
+ *
+ * The file is this script itself. It is written before the container is created, so what changed after it is of
+ * this run, and older files of others are no reason to start.
+ */
+function giveBackScript(engine: string, label: string, { mounts }: BindMountCreateOptions, script: string): string {
+  const writable = mounts.filter(({ readonly }) => readonly !== true).map(({ hostPath }) => hostPath);
+  const isInside = (path: string): boolean => writable.some((folder) => path.startsWith(`${folder}/`));
+  const folders = writable.filter((folder) => !isInside(folder));
+  const shown = new Map<string, Mount>();
+  for (const { hostPath, sandboxPath, readonly = false } of mounts) {
+    // Both paths, because for some files Sandcastle shows a copy of its own from elsewhere.
+    for (const path of [hostPath, sandboxPath]) {
+      if (folders.includes(path) || isInside(path)) shown.set(path, { source: path, target: path, readonly });
+    }
+  }
+  // The outer ones first.
+  const inOrder = [...shown.values()].sort((one, other) => one.target.length - other.target.length);
+
+  const author = `${ADDED}/author`;
+  const container = [
+    ...["--rm", "--label", label, "--pull", "never", "--network", "none", "--user", "0", "--entrypoint", "sh"],
+    // As the tool does it for Podman: SELinux would hide the folders otherwise.
+    ...["--security-opt", "label=disable"],
+    ...["--mount", mountValue(added(script, author))],
+  ];
+  // Never what a link points to: what wrote the files is not trusted.
+  const chown = 'owner=$(stat -c %u "$1") || exit 2; shift; chown -R -h "$owner" "$@"';
+  const show = (mount: Mount): string => {
+    const check = mount.readonly ? "is_protected" : "is_there";
+    return `  ! ${check} ${quoted(mount.source)} || set -- "$@" --mount ${quoted(mountValue(mount))}`;
+  };
+  const words = (all: readonly string[]): string => all.map(quoted).join(" ");
+  const changed = `-cnewer ${quoted(script)}`;
+  const ofOthers = `! -user ${process.getuid?.()}`;
+  return `# A folder that cannot be looked into can hide files of others, until the container has gone through it.
+closed='-o -type d ( ! -readable -o ! -executable )'
+left() {
+  for path in ${words(folders)}; do
+    found=$(find "$path" ${changed} \\( ${ofOthers} $closed \\) -print -quit)
+    test -z "$found" || printf '%s\\n' "$path"
+  done
+}
+# What is gone cannot be shown, and a link that the first container has put there could lead anywhere.
+is_there() {
+  test -e "$1" && test ! -L "$1"
+}
+# What the first container has put there it could write to, and a file of root has to be given back.
+is_protected() {
+  is_there "$1" && test -z "$(find "$1" -maxdepth 0 ${changed} ${ofOthers})"
+}
+give_back() {
+  set --
+${inOrder.map(show).join("\n")}
+  timeout -s KILL ${GIVE_BACK_SECONDS} ${engine} run ${words(container)} "$@" "$image" \\
+    -c ${words([chown, "sh", author, ...folders])}
+  # With 1 it has gone through everything and could not change what it can only read.
+  test $? -gt 1 || closed=
+}
+`;
 }
 
 /**
@@ -435,10 +519,9 @@ function engineScript(engine: string, { mounts, env, hostNetwork }: Additions): 
   const variables = Object.entries(env).map(([name, value]) => `${name}=${value}`);
   const proxies = variables.filter((variable) => /^[^=]*_proxy=/i.test(variable));
   const build = [...(hostNetwork ? ["--network=host"] : []), ...proxies.flatMap((proxy) => ["--build-arg", proxy])];
-  const mount = ({ source, target, readonly, optional }: Mount): string => {
-    const fields = ["type=bind", `source=${source}`, `target=${target}`, ...(readonly ? ["readonly"] : [])];
-    const value = fields.map((field) => (/[",]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field)).join(",");
-    return `${optional ? `test ! -e ${quoted(source)} || ` : ""}set -- --mount ${quoted(value)} "$@"`;
+  const mount = (shown: Mount): string => {
+    const condition = shown.optional ? `test ! -e ${quoted(shown.source)} || ` : "";
+    return `${condition}set -- --mount ${quoted(mountValue(shown))} "$@"`;
   };
   return `#!/bin/sh
 case "$1 $2" in
@@ -462,6 +545,12 @@ done
 ${mounts.map(mount).join("\n")}
 exec ${engine} run $network ${variables.map((variable) => `--env ${quoted(variable)}`).join(" ")} "$@"
 `;
+}
+
+/** As the value of `--mount`, which is a line of CSV. */
+function mountValue({ source, target, readonly }: Mount): string {
+  const fields = ["type=bind", `source=${source}`, `target=${target}`, ...(readonly ? ["readonly"] : [])];
+  return fields.map((field) => (/[",]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field)).join(",");
 }
 
 /** As one word for a shell. */

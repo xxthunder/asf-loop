@@ -182,7 +182,12 @@ What you have to know about it:
 - **Other rights inside the container**, such as `SYS_PTRACE` or a `securityOpt`, are given.
 - **With Docker that runs as root**, a container is separated from your machine less well than with rootless
   Podman or Docker. When its user is root, what the run creates belongs to root until the container is
-  removed.
+  removed. Then it is given to you, however the run ended. When there is something to give back, all older files of
+  other users in the worktree and in the git directory of your repository become yours too, except what a run
+  can only read, such as the hooks and the config of git. `warning: files of another user are left in <folder>`
+  says that this has failed: you need the rights of root to change or delete them, for example with
+  `sudo chown -R -h "$(id -u)" <folder>`. After you interrupt or kill a run that has started, this happens in the
+  background, a little later, and no warning tells you when it fails.
 - **A process that hides from the script**, for example one started with `sudo`, can go on after its agent has
   ended, until the container is removed. It could change files while the gate runs.
 - **Behind a proxy**, the container gets the settings from above, and so do the create commands and the build

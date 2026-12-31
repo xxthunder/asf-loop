@@ -259,6 +259,10 @@ sequenceDiagram
     start->>engine: exec, for each agent and gate
     start->>remover: closes its input
     remover->>engine: removes what has the label
+    opt the run left files of another user
+        remover->>engine: run, a short container that gives them to the author
+    end
+    start->>start: warns when some are still left
 ```
 
 - **The tool interprets the definition.** The script reads its answer to refuse a run, and otherwise only adds
@@ -275,6 +279,22 @@ sequenceDiagram
 - **The remover is a process of its own** that waits for the end of its input. So the container goes also when
   the command is killed. It finds the container by the label of the run, which no other container has, and tries
   until none is left. The tool has no command for this.
+- **The remover gives files back**, after the container is gone, because nothing of this run can write then. What
+  root in a container writes belongs to root on this machine too with Docker as usual, and the author could not
+  even delete it. When the run has left something of another user in the worktree or the git directory of the
+  repository, a second container gives it to the author. What changed before the container was created does not
+  count as left by the run, but the second container goes through the whole folders, so older files of others in
+  them become the author's too. It changes the owner of a link and not of what the link points to, and leaves the
+  group as it is.
+- **The second container sees little**, because it is made from the image of the first one, which is not trusted.
+  It has no network, and shows only the two folders and one file of the author, whose owner as seen inside is the
+  right one with rootless Docker or Podman too. The folders have the same mounts in them as in the first
+  container, as far as they are still there: what was read-only there is read-only here, and the folders above
+  that cannot be renamed.
+- **Giving files back can fail.** The second container gets three tries of at most two minutes. When files are left
+  after that, the command warns and names the folders; how the run ends does not change. After an interrupt or a
+  kill of a run that has started, the command does not wait for this: the files are given back a little later, and
+  nobody warns.
 - **The tool is started again when it says nothing for a minute.** It downloads a list from containers.dev and
   asks the registry of each feature without a time limit, and a proxy can hold that up. Reading the definition, any
   minute of silence counts, as the tool says a line for each feature before it asks. This holds until the tool

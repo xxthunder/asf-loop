@@ -14,6 +14,11 @@ refusesDefinition("when the image cannot be built", built, /cannot be created: .
   ".devcontainer/Dockerfile": `FROM ${image}\nRUN echo broken-on-purpose; exit 7\n`,
 });
 refusesDefinition("when a create command fails", { ...DEFINITION, onCreateCommand: "exit 7" }, /cannot be created: .*exit 7/);
+refusesDefinition(
+  "when a create command of root fails after it has written files",
+  { image, onCreateCommand: "mkdir made-by-root && touch made-by-root/file && exit 7" },
+  /cannot be created: .*exit 7/,
+);
 refusesDefinition("when the dev container has no git", built, /git does not start/, {
   ".devcontainer/Dockerfile": `FROM ${image}\nRUN rm /usr/bin/git\n`,
 });
