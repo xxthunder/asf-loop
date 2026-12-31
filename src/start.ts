@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { Sandbox } from "@ai-hero/sandcastle";
 import { BACKLOG, type Item, readItem, startItem } from "./backlog.ts";
 import { PartialCheckout } from "./checkout.ts";
-import { DEFINITION_PLACES } from "./definition.ts";
+import { listDefinitionPlaces } from "./definition.ts";
 import { findProgram } from "./dev-container.ts";
 import { git } from "./exec.ts";
 import { removeIfEmpty } from "./files.ts";
@@ -63,7 +63,7 @@ export async function start(itemId: string, repoPath: string, signal: AbortSigna
     const worktree = join(`${repo}.worktrees`, item.id.toLowerCase());
     refuseLeftovers(repo, item.id, worktree);
     const programs = () => ({ claude: findProgram("claude") });
-    const open = chooseSandbox(worktree, partial.list(...DEFINITION_PLACES), programs, signal);
+    const open = chooseSandbox(worktree, listDefinitionPlaces((...args) => git(checkout, ...args)), programs, signal);
     if (item.status === "Open") commitPull(checkout, item);
     let base = git(checkout, "rev-parse", "HEAD");
     // Agents and gate compare with it, and the author's repository need not track the default branch.

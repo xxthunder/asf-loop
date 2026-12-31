@@ -511,3 +511,25 @@ test("the check does not pass without a token for Claude", IN_THE_SANDBOX, async
   // Assert
   assertCannotCheck(author, outcome, /token/i);
 });
+
+test("the check does not pass for a repository whose .devcontainer is a symbolic link", async (t) => {
+  // Arrange: the definition lives in a folder, and .devcontainer only points there
+  const author = await Author.create(t, { keys: true });
+  const repo = author.createRepository(DEFINITION);
+  const git = (...args: string[]): void => {
+    const { status, stderr } = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", env: author.env });
+    if (status !== 0) throw new Error(`git ${args.join(" ")}: ${stderr}`);
+  };
+  mkdirSync(join(repo, "tools"));
+  git("mv", ".devcontainer", "tools/container");
+  symlinkSync("tools/container", join(repo, ".devcontainer"));
+  git("add", ".");
+  git("commit", "--quiet", "--message", "link");
+  git("push", "--quiet", "origin", "develop");
+
+  // Act
+  const outcome = await author.check(repo);
+
+  // Assert
+  assertCannotCheck(author, outcome, /\.devcontainer .*symbolic link/);
+});

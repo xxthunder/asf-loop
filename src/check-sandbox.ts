@@ -6,7 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import type { Sandbox } from "@ai-hero/sandcastle";
 import { claudeAgent } from "./agent.ts";
-import { DEFINITION_PLACES } from "./definition.ts";
+import { listDefinitionPlaces } from "./definition.ts";
 import type { Programs } from "./dev-container.ts";
 import { git, reason } from "./exec.ts";
 import { remove } from "./files.ts";
@@ -108,7 +108,7 @@ async function check(repo: string | undefined, tokens: Record<string, string>): 
     const origin = git(repo ?? import.meta.dirname, "remote", "get-url", "origin");
     if (repo === undefined) createRepository(checkout);
     else git(repo, "clone", "--quiet", "--depth=1", "--", origin, checkout);
-    const definitionFiles = git(checkout, "ls-files", "-z", "--", ...DEFINITION_PLACES).split("\0").filter(Boolean);
+    const definitionEntries = listDefinitionPlaces((...args) => git(checkout, ...args));
     // The variable is for the tests of this repository only.
     const url = process.env["ASF_LOOP_CHECK_REMOTE"] ?? origin;
     const push = { url, refspec: `HEAD:refs/heads/${basename(folder)}` };
@@ -122,7 +122,7 @@ async function check(repo: string | undefined, tokens: Record<string, string>): 
       push,
       secrets: Object.values({ ...secrets(process.env), ...tokens }).filter(isLong).map(fingerprint),
     });
-    const open = chooseSandbox(checkout, definitionFiles, () => programs, new AbortController().signal);
+    const open = chooseSandbox(checkout, definitionEntries, () => programs, new AbortController().signal);
     const opened = await open();
     await using sandbox = opened.sandbox;
     const network = Object.keys(networkSettings().env);

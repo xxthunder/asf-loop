@@ -30,11 +30,6 @@ export class PartialCheckout {
     }
   }
 
-  /** The files of the commit at or below these paths. */
-  list(...paths: string[]): string[] {
-    return this.#git("ls-files", "-z", "--", ...paths).split("\0").filter(Boolean);
-  }
-
   /** Checks out what the commit has at a path, and what a link at the path or on the way to it leads to. */
   bring(path: string): void {
     // As if the root of the repository were that of the file system, so that no path leaves it.
@@ -45,7 +40,7 @@ export class PartialCheckout {
     for (let length = 1; length <= parts.length; length++) {
       const part = parts.slice(0, length).join("/");
       if (!this.#git("ls-files", "--stage", "--", part).startsWith("120000 ")) continue;
-      if (!this.list(part).includes(part)) continue;
+      if (!this.#list(part).includes(part)) continue;
       this.#git("checkout", "--quiet", "--", part);
       const target = readlinkSync(join(this.dir, part));
       if (!posix.isAbsolute(target)) this.bring(posix.join(posix.dirname(part), target, ...parts.slice(length)));
@@ -55,6 +50,11 @@ export class PartialCheckout {
     if (entries.length === 0) return;
     this.#git("checkout", "--quiet", "--", inside);
     for (const entry of entries) if (entry.startsWith("120000 ")) this.bring(entry.slice(entry.indexOf("\t") + 1));
+  }
+
+  /** The files of the commit at or below a path. */
+  #list(path: string): string[] {
+    return this.#git("ls-files", "-z", "--", path).split("\0").filter(Boolean);
   }
 
   #git(...args: string[]): string {

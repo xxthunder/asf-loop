@@ -163,6 +163,10 @@ A run does not start, and names the reason, when
   `ALL` or `SYS_ADMIN`
 - `workspaceMount` shows something else than the repository, or the image is built from a folder outside of it
 - there are several definitions with a name and none without
+- `.devcontainer` is a symbolic link or a submodule: a run follows none, so it would go on without the container
+  you expect
+- an entry directly in `.devcontainer` is a symbolic link or a submodule and no definition is found. Links to
+  files inside the folder, such as a `devcontainer.json` that links elsewhere, work
 - the container cannot be created, or `git` or Claude Code does not start in it. The run never uses
   Bubblewrap instead
 

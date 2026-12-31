@@ -1,5 +1,5 @@
 import type { Sandbox } from "@ai-hero/sandcastle";
-import { findDefinition } from "./definition.ts";
+import { findDefinition, type Entry } from "./definition.ts";
 import { openDevContainer, type Programs } from "./dev-container.ts";
 import { isSwitchedOff, openSandbox, sandboxProvider } from "./sandbox.ts";
 
@@ -10,17 +10,17 @@ export interface Opened {
 }
 
 /**
- * Chooses the sandbox of a repository by the files of the commit in `checkout`: its dev container, or Bubblewrap
+ * Chooses the sandbox of a repository by the entries of the commit in `checkout`: its dev container, or Bubblewrap
  * where it has none. Throws at once where there can be none; the checkout need not be there before the returned
  * function opens the sandbox.
  */
 export function chooseSandbox(
   checkout: string,
-  files: readonly string[],
+  entries: readonly Entry[],
   programs: () => Programs,
   signal: AbortSignal,
 ): () => Promise<Opened> {
-  const definition = isSwitchedOff() ? undefined : findDefinition(files);
+  const definition = isSwitchedOff() ? undefined : findDefinition(entries);
   if (definition === undefined) {
     const provider = sandboxProvider();
     return async () => ({ sandbox: await openSandbox(checkout, provider), containerFiles: [] });

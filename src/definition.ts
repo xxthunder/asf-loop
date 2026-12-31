@@ -38,18 +38,45 @@ const SHOWS_MORE = [
 /** Capabilities with which root in a container gets at the files or the kernel of this machine. */
 const REACHES_OUT = /^(?:CAP_)?(?:ALL|SYS_ADMIN|SYS_MODULE|SYS_RAWIO|DAC_READ_SEARCH|MKNOD|BPF)$/i;
 
+/** A path of a commit, and whether git keeps it as a link to somewhere else (a symbolic link or a submodule). */
+export interface Entry {
+  readonly path: string;
+  readonly isLink: boolean;
+}
+
 /**
- * The definition among the files of a commit: the usual one, else the only one in a folder of its own. Throws when
- * there are several of those, because nobody is there to choose.
+ * The entries of a commit at the places of a definition. Both callers read them here, with the way they run git:
+ * a link is not a file of the repository, and only the mode in the index tells.
  */
-export function findDefinition(files: readonly string[]): string | undefined {
+export function listDefinitionPlaces(git: (...args: string[]) => string): Entry[] {
+  return git("ls-files", "--stage", "-z", "--", ...DEFINITION_PLACES)
+    .split("\0")
+    .filter(Boolean)
+    .map((line) => ({ path: line.slice(line.indexOf("\t") + 1), isLink: /^1[26]0000 /.test(line) }));
+}
+
+/**
+ * The definition among the entries of a commit: the usual one, else the only one in a folder of its own. Throws
+ * when there are several of those, because nobody is there to choose, and when a link stands where a run would
+ * have to look: a run does not follow it, so it would go on without the container the author expects.
+ */
+export function findDefinition(entries: readonly Entry[]): string | undefined {
+  const refuseLink = (entry: Entry): never => {
+    throw new Error(`${entry.path} is a symbolic link or a submodule, which a run does not follow`);
+  };
+  const folder = entries.find((entry) => entry.path === FOLDER && entry.isLink);
+  if (folder !== undefined) refuseLink(folder);
+  const files = entries.map((entry) => entry.path);
   const usual = FILES.find((file) => files.includes(file));
   if (usual !== undefined) return usual;
   const named = files.filter((file) => /^\.devcontainer\/[^/]+\/devcontainer\.json$/.test(file));
   if (named.length > 1) {
     throw new Error(`the repository has several dev containers and no usual one: ${named.join(", ")}`);
   }
-  return named[0];
+  if (named[0] !== undefined) return named[0];
+  const inside = entries.find((entry) => entry.isLink && /^\.devcontainer\/[^/]+$/.test(entry.path));
+  if (inside !== undefined) refuseLink(inside);
+  return undefined;
 }
 
 /**
