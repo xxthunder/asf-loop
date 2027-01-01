@@ -167,6 +167,37 @@ One seam, agreed with the author on 2026-12-28: **the command itself**. A test b
 - Sandcastle 0.20.0 has what the script needs: several agents one after another in one worktree, their commits, a structured answer, a command in the sandbox with its exit code, and a session that can be continued.
 - `backlog.py`, `loop.py` and `host.py` in `xxthunder-agentic-skills` set an item's status, guard the tester's files, fold commits, open pull requests and read the CI. The script calls them from a checkout that no agent works in. `loop.py` and `host.py` stay there, because the skill `closed-loop` needs them too.
 
+### The run on DEMO-002
+
+Start it on a machine that is set up as the [README](../../README.md#setup) says, with Docker or Podman:
+
+```bash
+git -C ~/dev/xxthunder/asf-loop pull --ff-only
+git -C ~/dev/xxthunder/asf-loop submodule update --init
+npm --prefix ~/dev/xxthunder/asf-loop ci
+node ~/dev/xxthunder/asf-loop/src/main.ts DEMO-002 ~/dev/xxthunder/asf-closed-loop-demo
+```
+
+The first three commands bring asf-loop up to date. The last one is the run: it sets DEMO-002 to In Progress on `develop`, and its only output on standard output is the link to the pull request.
+
+The terminal is silent while an agent works. To follow the agents, use a second terminal once the dev container is ready:
+
+```bash
+tail -F ~/dev/xxthunder/asf-closed-loop-demo.worktrees/demo-002.runs/*/*.log
+```
+
+The shell looks for the logs only when this starts, so start it again for the next agent.
+
+To run it again, close the pull request without merging it, and remove what the run left. The item can stay In Progress:
+
+```bash
+cd ~/dev/xxthunder/asf-closed-loop-demo
+gh pr close feature/DEMO-002-auto-off
+git push origin --delete feature/DEMO-002-auto-off
+git worktree remove --force ../asf-closed-loop-demo.worktrees/demo-002
+git branch -D feature/DEMO-002-auto-off
+```
+
 ### Known limits
 
 - The gate of DEMO-002's repository does not run in the sandbox yet, tried on 2026-12-30. Poetry, installed with `uv tool`, does not start there, because the sandbox does not show the Python that `uv` installed for it. The compilers, CMake and Ninja lie in the home of the author, which the sandbox does not show. Each gate would install them again, about 1.4 GB, into a home that is kept in memory. [ASFL-001m](asfl-001m.md) solves this with the repository's dev container.
