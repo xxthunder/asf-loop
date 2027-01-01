@@ -180,7 +180,7 @@ node ~/dev/xxthunder/asf-loop/src/main.ts DEMO-002 ~/dev/xxthunder/asf-closed-lo
 
 The first three commands bring asf-loop up to date. The last one is the run: it sets DEMO-002 to In Progress on `develop`, and its only output on standard output is the link to the pull request.
 
-The terminal is silent while an agent works. To follow the agents, use a second terminal once the dev container is ready:
+The run prints a line when an agent starts, and nothing while it works or while the gate runs. To follow the agents, use a second terminal once the line `[tester] Started` is there; before that, no log exists:
 
 ```bash
 tail -F ~/dev/xxthunder/asf-closed-loop-demo.worktrees/demo-002.runs/*/*.log
