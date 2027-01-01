@@ -91,9 +91,14 @@ The CI runs the same gate after the push to `develop`, with Docker.
 
 ### Your steps
 
-1. Get the change: `git -C ~/dev/xxthunder/asf-loop pull --ff-only`, `git -C ~/dev/xxthunder/asf-loop submodule update --init`, then `npm --prefix ~/dev/xxthunder/asf-loop ci`
-2. Check the sandbox: `npm --prefix ~/dev/xxthunder/asf-loop run check-sandbox -- ~/dev/xxthunder/asf-closed-loop-demo`. Each line starts with `ok` or `nothing to hide`
-3. Make a throwaway repository whose create command writes files and then fails:
+In one terminal, on a machine with Docker running as root, because the first bug shows only there. Steps 3 to 5 share the variable `$U`.
+
+1. Get the change, so that you test the new code: `git -C ~/dev/xxthunder/asf-loop pull --ff-only`, `git -C ~/dev/xxthunder/asf-loop submodule update --init`, then `npm --prefix ~/dev/xxthunder/asf-loop ci`
+2. Check the sandbox: `npm --prefix ~/dev/xxthunder/asf-loop run check-sandbox -- ~/dev/xxthunder/asf-closed-loop-demo`. Each line starts with `ok` or `nothing to hide`.
+
+   It creates the dev container of the demo as a run does and tries to get at your keys and tokens from inside. This proves that a dev container still works after the change and still hides them.
+
+3. Make a throwaway repository whose create command writes files and then fails. It has a local folder as its remote, one item, and a gate that is always green. This proves nothing yet; it prepares step 4:
 
    ```bash
    U=$(mktemp -d) && git init -q --bare -b main $U/remote.git && git clone -q $U/remote.git $U/work 2>/dev/null
@@ -105,8 +110,11 @@ The CI runs the same gate after the push to `develop`, with Docker.
    git -C $U/work add -A && git -C $U/work commit -qm start && git -C $U/work push -q origin HEAD:main
    ```
 
-4. Start a run with `node ~/dev/xxthunder/asf-loop/src/main.ts UAT-001 $U/work`. It ends with `not started: the dev container cannot be created: ...`. Then `ls $U` shows only `remote.git` and `work`, `git -C $U/work branch` only `main`, and `docker ps -a` no new container
-5. Turn the dev container into a link and start the same run again. It ends with `not started: .devcontainer is a symbolic link ...`:
+4. Start a run with `node ~/dev/xxthunder/asf-loop/src/main.ts UAT-001 $U/work`. It ends with `not started: the dev container cannot be created: ...`. Then `ls $U` shows only `remote.git` and `work`, `git -C $U/work branch` only `main`, and `docker ps -a` no new container.
+
+   The create command writes a file as root into the worktree and fails. Before the change nobody but root could delete that file, so branch and worktree stayed and blocked the next run. This proves that the first bug is fixed; `not started` is the success here.
+
+5. Turn the dev container into a link and start the same run again. It ends with `not started: .devcontainer is a symbolic link ...`. Before the change the run used Bubblewrap without a word. This proves that the second bug is fixed:
 
    ```bash
    git -C $U/work mv .devcontainer dc && ln -s dc $U/work/.devcontainer
@@ -115,6 +123,8 @@ The CI runs the same gate after the push to `develop`, with Docker.
    ```
 
 6. Close ASFL-001n when it holds
+
+The tests cover the other changes, such as the moved default branch and the proxy that does not answer, because they are hard to provoke by hand.
 
 ### Open
 
