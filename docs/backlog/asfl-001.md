@@ -198,6 +198,37 @@ git worktree remove --force ../asf-closed-loop-demo.worktrees/demo-002
 git branch -D feature/DEMO-002-auto-off
 ```
 
+#### Run 1, 2027-01-01
+
+Result: [pull request 15](https://github.com/xxthunder/asf-closed-loop-demo/pull/15), one commit, 24 files, with asf-loop at `6f8cc66`. All agents ran on Opus 5.5.
+
+| Step | Time | Log in the folder of the run |
+| --- | --- | --- |
+| Create the dev container | 10:37 | none |
+| Gate on the base: green | 2:27 | none |
+| Tester | 3:49 | `tester.log` |
+| Gate on the tests: red | 1:54 | none |
+| Implementer | 5:09 | `implementer.log` |
+| Reviewer: one minor finding | 0:42 | `reviewer.log` |
+| Implementer, review round 1 | 2:04 | `implementer-review-1.log` |
+| Reviewer: no finding left | 0:15 | `reviewer-2.log` |
+| Last gate: green, then the delivery | 1:29 | `review-log.md` |
+
+| Measure | asf-loop, run 1 | Skill, seven runs in [XAS-092](https://github.com/xxthunder/xxthunder-agentic-skills/blob/develop/docs/backlog/xas-092.md) |
+| --- | --- | --- |
+| Start to the pull request | 28:33, or 17:56 without creating the container | 22:37 to 40:24, in a container that was there already |
+| CI of the pull request | green | green |
+| Output tokens | 46k | 104k to 162k |
+| Cache read | 4.6M | 16.4M to 30.8M |
+| Cache written | 0.20M | 0.68M to 1.09M |
+| Interventions by the author | 0 | 0 to 1 |
+
+The reviewer's one finding was right and worth its round: a timeout that is no multiple of the task period would have switched the light off too early. No change was undone, and there was no fix round.
+
+The runs are not fully alike: the gate is stricter since DEMO-007, and the skill used a mix of models. asf-loop does not count tokens: a small script beside the run read the counts from the session files in the container. Its files are in the folder `measures` next to the logs. The same dev container took 115 seconds earlier that day; the cause of the difference is not known.
+
+The author's UAT is still open.
+
 ### Known limits
 
 - The gate of DEMO-002's repository does not run in the sandbox yet, tried on 2026-12-30. Poetry, installed with `uv tool`, does not start there, because the sandbox does not show the Python that `uv` installed for it. The compilers, CMake and Ninja lie in the home of the author, which the sandbox does not show. Each gate would install them again, about 1.4 GB, into a home that is kept in memory. [ASFL-001m](asfl-001m.md) solves this with the repository's dev container.
