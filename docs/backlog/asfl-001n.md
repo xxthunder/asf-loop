@@ -1,5 +1,5 @@
 ---
-status: In Progress
+status: Done (2027-01-01)
 priority: Medium
 component: "`src/dev-container.ts`, `src/definition.ts`, `src/secrets.ts`, `src/start.ts`"
 related: [ASFL-001m]
@@ -29,13 +29,13 @@ A review of [ASFL-001m](asfl-001m.md) on 2026-12-30, after its code had reached 
 
 ## Acceptance criteria
 
-- [ ] With Docker running as root and a container whose user is root, a start whose create command writes files and then fails leaves no container, no branch and no worktree, and names the error of the create command. The same holds when the author interrupts the create command. Tests cover both and run on the CI
-- [ ] When the worktree cannot be removed after a failed start, the message names the reason of the start first, and then what is left
-- [ ] A repository whose `.devcontainer` is a symbolic link is built in its dev container, or the run does not start and names the link; it never uses Bubblewrap. A test covers it
-- [ ] A variable whose name ends in `PASS` or `PWD` is missing for the definition, and the check of the sandbox looks for its value. `PWD` and `OLDPWD` of the shell are not affected
-- [ ] When files of root cannot be given back at the end of a run, a warning names the folders
-- [ ] A change on the default branch during the start is treated the same for an item that is Open and one that is In Progress, and the architecture says what happens
-- [ ] It is tried whether reading the definition can hang behind a proxy that does not answer, with a feature from a registry. If it can, it gets the same limit as the creation; if not, the result stands in this item
+- [x] With Docker running as root and a container whose user is root, a start whose create command writes files and then fails leaves no container, no branch and no worktree, and names the error of the create command. The same holds when the author interrupts the create command. Tests cover both and run on the CI
+- [x] When the worktree cannot be removed after a failed start, the message names the reason of the start first, and then what is left
+- [x] A repository whose `.devcontainer` is a symbolic link is built in its dev container, or the run does not start and names the link; it never uses Bubblewrap. A test covers it
+- [x] A variable whose name ends in `PASS` or `PWD` is missing for the definition, and the check of the sandbox looks for its value. `PWD` and `OLDPWD` of the shell are not affected
+- [x] When files of root cannot be given back at the end of a run, a warning names the folders
+- [x] A change on the default branch during the start is treated the same for an item that is Open and one that is In Progress, and the architecture says what happens
+- [x] It is tried whether reading the definition can hang behind a proxy that does not answer, with a feature from a registry. If it can, it gets the same limit as the creation; if not, the result stands in this item
 
 ## Scope decisions
 
@@ -86,8 +86,9 @@ The rebase had no conflict.
 | Locally, with Docker running as root | a run on a throwaway repository whose create command writes files as root and then fails | exit code 2 with the error of the create command; no container, branch or worktree left, and nothing pushed |
 | Locally | a run on the same repository with `.devcontainer` as a symbolic link | exit code 2, and the message names the link |
 | Review by independent agents | one round for each of the six parts, one for the whole change, and one after each round of fixes | all important findings fixed, among them two ways in which an image could have run code with the author's rights; both are closed and have a test |
-
-The CI runs the same gate after the push to `develop`, with Docker.
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/52977911940), with Docker, the tests in a container included | green, 354 tests, none skipped |
+| UAT by the author on 2027-01-01, with Docker running as root | `npm run check-sandbox` for asf-closed-loop-demo | every line `ok` or `nothing to hide` |
+| UAT by the author on 2027-01-01, with Docker running as root | the two runs on the throwaway repository | both did not start and named the reason; the first left no container, branch, worktree or file of root |
 
 ### Your steps
 
