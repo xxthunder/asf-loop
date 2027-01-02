@@ -59,7 +59,7 @@ Decided by the author on 2027-01-02:
 - **All logs and the review log are in a dedicated directory, which git ignores**, in the work tree of the author's own checkout. The worktree of the run is not the place: it is deleted before the next run of the item and after a failed start, and the agents can change everything in it.
 - **The documentation with its requirements is a story of its own**, [ASFL-001p](asfl-001p.md). The logs are useful for a demo without it.
 
-Made by the agent that built this item on 2027-01-02, for the author to confirm:
+Proposed by the agent that built this item, and confirmed by the author on 2027-01-02:
 
 - **"No log contains a token" means the token for Claude**, the only one the command handles. It is masked in every log. What an agent, a gate or a command of the dev container prints can hold other keys that nobody can recognize for sure, and the README says so.
 
@@ -139,8 +139,7 @@ On a machine with Docker and Bubblewrap. Steps 2 to 5 share the variable `$U`, s
    The run ends with `stopped: the pull request was refused: ...`. That is expected, because the remote is only a folder.
 
 5. Look at what stays: `ls $U/work/.asf-loop/uat-001/*` shows one folder for each of the two runs, with a numbered log for each step, `run.log` and, for the second run, `review.md`. `git -C $U/work status` names none of it. This proves that the logs are kept and that git ignores them. `body.md` and `clone` are there only because the pull request was refused.
-6. Confirm or reject the scope decision on tokens above
-7. Close ASFL-001o when it holds
+6. Close ASFL-001o when it holds
 
 ### Open
 
