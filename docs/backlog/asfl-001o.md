@@ -99,6 +99,7 @@ The rebase had no conflict.
 | Locally, with Bubblewrap and the real Claude | two runs on throwaway repositories, one without findings and one with a review round | 8 and 10 logs with the names of the table above; after the first run, `follow` printed all lines of the logs in their order and ended; both stop at the delivery, because these repositories are not on GitHub |
 | Locally, with Docker running as root | a run on a throwaway repository with a create command that fails | exit code 2, the message names `01-sandbox.log`, and the output of the command is in it |
 | Review by independent agents | one round for each of the three parts, one for the whole change, and one after each round of fixes | all important findings fixed, except the one on tokens, which is a scope decision now |
+| CI | [`scripts/gate`](https://github.com/xxthunder/asf-loop/actions/runs/53322226438), with Docker, the tests in a container included | green, 392 tests, none skipped |
 
 The tests follow a run while it works, from its first moment and from the middle.
 
