@@ -12,7 +12,8 @@
 ### Open
 - [ASFL-003 — A run builds a repository whose tests start containers, with its CI as the gate](asfl-003.md)
 - [ASFL-002 — A run works on macOS too, in the Seatbelt sandbox](asfl-002.md)
-- [ASFL-001o — A run can be followed step by step, and its documentation is traced from requirement to test](asfl-001o.md)
+- [ASFL-001p — The documentation is a site, traced from requirement to test](asfl-001p.md)
+- [ASFL-001o — A run can be followed step by step, and each step has its log](asfl-001o.md)
 - [ASFL-001h — A run works through the tasks of a story](asfl-001h.md)
 - [ASFL-001f — A run delivers onto the default branch where the repository says fast-forward](asfl-001f.md)
 - [ASFL-001d — An implementer can dispute a test, and a fresh tester decides](asfl-001d.md)
