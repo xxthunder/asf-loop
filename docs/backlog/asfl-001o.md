@@ -1,5 +1,5 @@
 ---
-status: Open
+status: In Progress
 priority: Medium
 component: "`src/`, `README.md`, `docs/architecture.md`"
 related: [ASFL-001h, ASFL-001p]
