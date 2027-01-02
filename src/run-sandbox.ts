@@ -2,6 +2,7 @@ import type { Sandbox } from "@ai-hero/sandcastle";
 import { findDefinition, type Entry } from "./definition.ts";
 import { openDevContainer, type Programs } from "./dev-container.ts";
 import { isSwitchedOff, openSandbox, sandboxProvider } from "./sandbox.ts";
+import type { Write } from "./steps.ts";
 
 export interface Opened {
   readonly sandbox: Sandbox;
@@ -12,25 +13,26 @@ export interface Opened {
 /**
  * Chooses the sandbox of a repository by the entries of the commit in `checkout`: its dev container, or Bubblewrap
  * where it has none. Throws at once where there can be none; the checkout need not be there before the returned
- * function opens the sandbox.
+ * function opens the sandbox, which writes down which one it is.
  */
 export function chooseSandbox(
   checkout: string,
   entries: readonly Entry[],
   programs: () => Programs,
   signal: AbortSignal,
-): () => Promise<Opened> {
+): (write: Write) => Promise<Opened> {
   const definition = isSwitchedOff() ? undefined : findDefinition(entries);
   if (definition === undefined) {
     const provider = sandboxProvider();
-    return async () => ({ sandbox: await openSandbox(checkout, provider), containerFiles: [] });
+    return async (write) => {
+      write(`sandbox: ${isSwitchedOff() ? "none" : "Bubblewrap"}\n`);
+      return { sandbox: await openSandbox(checkout, provider), containerFiles: [] };
+    };
   }
   const shown = programs();
-  return async () => {
-    console.error(`creating the dev container of ${definition}`);
-    const began = Date.now();
+  return async (write) => {
+    write(`sandbox: the dev container of ${definition}\n`);
     const { sandbox, files: containerFiles } = await openDevContainer(checkout, definition, shown, signal);
-    console.error(`the dev container is ready after ${Math.round((Date.now() - began) / 1000)} s`);
     return { sandbox, containerFiles };
   };
 }

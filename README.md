@@ -115,7 +115,8 @@ tries these things:
 - To find a variable in the environment that does not belong there. A dev container has variables of its own,
   so there the check looks for the values of your tokens: of every variable whose name says that it holds one.
 
-Each line begins with the result. The check prints no key and no token.
+Each line begins with the result. The check prints no key and no token. Before them, the line `sandbox: ...`
+on standard error says which sandbox is checked.
 
 | Line | Meaning |
 | --- | --- |
@@ -205,21 +206,26 @@ What you have to know about it:
 src/main.ts <item-id> <path of its repository>
 ```
 
-A run goes through these steps:
+A run first checks the item, the repository and your machine. Then it goes through these steps, and each one
+writes a log of its own. The number in the name of a log is the place of the step in this run, so it differs with
+the rounds. These are the logs of a run with one review round and one fix round:
 
-1. It checks the item, creates the dev container if the repository has one, sets the item to In Progress on
-   the default branch, and runs the gate, which has to be green.
-2. The tester writes the failing tests. The gate has to be red now.
-3. The implementer makes them pass. The command undoes what it changed in the tester's files, the gate
-   script and the CI files.
-4. The reviewer reads the whole change: first whether it is what the item asks for, then how well it is
-   built. It also judges the doubts of the implementer. Its findings go back to the implementer, and it reads
-   the result again, for at most two review rounds. The findings and doubts that are left stand in the pull
-   request and do not stop the run. Nothing the reviewer changes is delivered.
-5. The gate has to be green. A red gate goes back to the implementer with its output, for at most two fix
-   rounds.
-6. Tests and code become one commit, which is pushed and gets a pull request. Its body says what
-   changes, how it was tested and what is left.
+| Step | What it does | Log |
+| --- | --- | --- |
+| Sandbox | Opens the sandbox: creates the dev container if the repository has one. After it, the command sets the item to In Progress on the default branch | `01-sandbox.log` |
+| Gate on the base | Has to be green | `02-gate-base.log` |
+| Tester | Writes the failing tests | `03-tester.log` |
+| Gate on the tests | Has to be red | `04-gate-tests.log` |
+| Implementer | Makes the tests pass. The command undoes what it changed in the tester's files, the gate script and the CI files | `05-implementer.log` |
+| Reviewer | Reads the whole change: first whether it is what the item asks for, then how well it is built. It also judges the doubts of the implementer. Nothing it changes is delivered | `06-reviewer.log` |
+| Review round, only with findings, at most two | The implementer gets the findings | `07-implementer-review-1.log` |
+| | The reviewer reads the result | `08-reviewer-review-1.log` |
+| Last gate | Has to be green | `09-gate-final.log` |
+| Fix round, only after a red gate, at most two | The implementer gets the output of the gate | `10-implementer-fix-1.log` |
+| | The gate runs again | `11-gate-fix-1.log` |
+| Delivery | Pushes tests and code as one commit and opens the pull request. Its body says what changes, how it was tested and what is left | `12-delivery.log` |
+
+The findings and doubts that are left after the last review stand in the pull request and do not stop the run.
 
 The gate runs in the worktree of the agents, on exactly what is committed: before and after each gate, the
 command takes back changed files and removes new ones. Files that git ignores stay. So the dependencies are
@@ -230,20 +236,30 @@ The item stays In Progress: merging the pull request and closing the item is up 
 
 The item, the gate and the delivery count as the default branch of the remote `origin` has them. The
 work gets the branch `feature/<item-id>-<slug>` and the worktree
-`<repository>.worktrees/<item-id>`, both next to your own checkout, which stays as it is.
+`<repository>.worktrees/<item-id>`, both next to your own checkout. That one gets the folder
+`.asf-loop/` for the logs; its files stay as they are.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The pull request is open. Its link is all there is on standard output |
-| 1 | The run stopped. The message names the reason; nothing was delivered, unless the pull request alone was refused |
-| 2 | The run did not start. The message says what is missing or in the way; in the repository nothing was changed. Where the branch or the worktree could not be taken back, further lines `left behind: ...` name what stays and why. For a dev container, `warning: the dev container may be left; ...` before the message names the command that finds it |
+| 1 | The run stopped. The message names the reason, and the line `log: ...` after it the log of the step the run ended in; after a red gate that stops the run, the output of the gate is on the terminal too. Nothing was delivered, unless the pull request alone was refused |
+| 2 | The run did not start. The message says what is missing or in the way; in the repository nothing was changed. The log of the sandbox stays once the run has begun to open it, and a line `log: ...` names it when that failed. Where the branch or the worktree could not be taken back, further lines `left behind: ...` name what stays and why. For a dev container, `warning: the dev container may be left; ...` before the message names the command that finds it |
 
 Branch and worktree stay after every run that started; remove them before the next run of the same item.
-The logs of the agents stay in `<repository>.worktrees/<item-id>.runs/<time>`, and so does the review log,
-`review-log.md`. It says what was undone in each turn of the implementer, what the reviewer found and left
-as doubts, how findings were resolved and what the gate said. The command says where they are. After a
-refused push or pull request, that folder also holds what is left to deliver, and the message gives the
-command for it.
+
+The logs of a run are in `.asf-loop/<item-id>/<time>/` in your own checkout, and the command names this folder
+before the first step and at the end. Git ignores it, without a change to your `.gitignore`. The logs stay until
+you delete them. No token is in them.
+
+- **The log of a step** begins and ends with the line that the terminal shows too: that the step begins, and what
+  came of it after how many seconds. Each line has its time, in UTC. In between is what an agent said and its
+  calls of Bash, WebSearch, WebFetch, Agent and Skill, or the command of the gate with all its output and its exit code, or what was pushed and opened.
+  When the step failed, the reason is in it too. That an agent reads or edits a file with its own tools for that is
+  not in the log. For the implementer, the log says which of its changes were undone.
+- **The review log**, `review.md`, says what was undone in each turn of the implementer, what the reviewer found
+  and left as doubts, how findings were resolved and what the gate said.
+- **After a refused push or pull request**, the folder also holds what is left to deliver, and the message gives
+  the command for it.
 
 Some limits:
 

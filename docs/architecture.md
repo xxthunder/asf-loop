@@ -22,7 +22,7 @@ flowchart LR
     claude["Claude"]
 
     author -->|starts with an item ID| loop
-    loop -->|adds branch and worktree| target
+    loop -->|adds branch, worktree and logs| target
     loop -->|reads the default branch, pushes| origin
     loop -->|opens the pull request| forge
     loop -->|gives the work to agents of| claude
@@ -49,6 +49,7 @@ flowchart TB
     gate["Gate"]
     protection["Protection"]
     log["Review log"]
+    steps["Steps"]
     clone["Delivery clone"]
     sandbox["Sandbox"]
     check["Sandbox check"]
@@ -65,6 +66,12 @@ flowchart TB
     build --> clone
     build --> protection
     build --> log
+    start --> steps
+    build --> steps
+    delivery --> steps
+    agent --> steps
+    gate --> steps
+    sandbox --> steps
     protection --> clone
     delivery --> clone
     delivery --> protection
@@ -81,17 +88,19 @@ flowchart TB
 ```
 
 An arrow without words means "uses". [`main.ts`](../src/main.ts) is the command itself: it finds the token
-first, then calls Start, Build and Delivery in this order. It creates the delivery clone, closes the sandbox
-before the delivery, handles an interrupt, and turns the outcome into messages and the exit code.
+first, then calls Start, Build and Delivery in this order. It hands them the Steps, creates the delivery clone,
+closes the sandbox before the delivery, handles an interrupt, and turns the outcome into messages and the exit
+code.
 
 | Component | Files in `src/` | Responsible for |
 | --- | --- | --- |
 | Start | `start.ts`, `checkout.ts` | What has to hold in the target repository before a run starts: finds the default branch, reads item, gate, rubrics and delivery, sets the item to In Progress, creates branch and worktree, and opens the sandbox |
 | Build | `build.ts` | The order from the gate on the base to the gate on the finished work, the verdict on each gate, the review rounds and the fix rounds |
-| Agent | `agent.ts`, `prompts.ts`, `prompts/` | Starts Claude Code with the prompt of its role, or continues its session with the prompt of a review round or a fix round, reads the answer, commits what the tester or the implementer left uncommitted, restores files in the worktree and resets it after a review and around a gate, keeps the log of each turn |
+| Agent | `agent.ts`, `prompts.ts`, `prompts/` | Starts Claude Code with the prompt of its role, or continues its session with the prompt of a review round or a fix round, reads the answer, commits what the tester or the implementer left uncommitted, restores files in the worktree and resets it after a review and around a gate, passes on what the agent says and its calls of Bash, WebSearch, WebFetch, Agent and Skill, the only ones that Sandcastle reports |
 | Protection | `protection.ts` | Which of the implementer's changes have to be undone, and which files are CI files |
 | Review log | `review-log.ts` | Writes down what came of each turn of the implementer, of each review and of the gate after them |
-| Gate | `gate.ts` | Runs the gate of the target repository in the sandbox of the agents |
+| Steps | `steps.ts` | Numbers the steps of a run, says on the terminal when each begins and ends, and writes the log of each into the author's checkout, with the token masked |
+| Gate | `gate.ts` | Runs the gate of the target repository in the sandbox of the agents, and passes on its command, output and exit code |
 | Sandbox | `run-sandbox.ts`, `sandbox.ts`, `dev-container.ts`, `definition.ts`, `network.ts` | Chooses the dev container or Bubblewrap, refuses a definition that could show the author's keys, creates and removes the container, and says which proxy and certificate settings go in |
 | Delivery clone | `clone.ts` | The script's own copy of the repository, which no sandbox sees: takes over the agents' commits and folds them into one |
 | Delivery | `pull-request.ts`, `evidence.ts` | Writes the evidence package, pushes the commit and opens the pull request. After a refusal it says which command is left to run |
@@ -147,7 +156,7 @@ flowchart TD
 - **Can the run start?** The repository has a dev container the run accepts, or Bubblewrap works; there is a token for Claude, the item is a story that is Open or
   In Progress, the repository names its gate and a known delivery, a rubric it names is a file in it, the
   submodules of asf-loop are there, and no branch or worktree of an earlier run is in the way.
-- **Setting the item to In Progress** is a commit on the default branch. It is pushed as the last step of
+- **Setting the item to In Progress** is a commit on the default branch. It is pushed as the last part of
   the start, after the dev container is there, so that whatever fails before leaves the remote as it was. An
   item that is already In Progress needs no commit and no push.
 - **The start looks at the default branch again right before that**, for an Open item and for one In Progress,
@@ -162,7 +171,7 @@ flowchart TD
 - **The start reads from a temporary worktree that holds only what it needs**: the backlog, the rule file, the
   gate script, the rubric, and what links among them lead to. Its size does not depend on that of the
   repository.
-- **An interrupt during the start** takes everything back, and the run is not started. Once the remote has
+- **An interrupt during the start** takes everything back except the log of the sandbox, and the run is not started. Once the remote has
   taken the pull of an Open item, the start is not given up any more, and an interrupt is a stop, as it is later.
   For an item In Progress, the last look at the default branch is that point.
   Each thing is taken back on its own, and the message names the reason of the start first. What cannot be taken
@@ -229,6 +238,16 @@ flowchart TD
   round, for the gate after them and for each fix round, also when the run stops there: the findings or the red
   gate a round is for, what was undone and what could not be undone, what the reviewer found, which
   doubts it leaves and how it says that findings were resolved, the gate's verdict, and why the run stopped.
+- **Each step has a log.** Start, Build and `main.ts` hand each step to Steps: the sandbox, each gate, each turn
+  of an agent and the delivery. A step of an agent includes what the script does with its work, and one of a gate
+  the two times the worktree is put on the commit. What the step writes goes into its log at once, for the
+  implementer also which of its changes were undone. A step that throws ends as failed, with the reason in its log,
+  and one that a signal ends as interrupted. After a stop the command names the log of the last step, and also when
+  a run is not started because its sandbox failed.
+- **The folder of a run** is `.asf-loop/<item-id>/<time>/` at the top of the author's checkout. The first step
+  creates it, so a run that is refused before leaves none. It holds the logs, the review log, and the delivery clone
+  and the text of the pull request as long as they are needed. Nothing else in it is ever removed.
+  [ADR-0009](adr/0009-the-script-writes-the-logs-into-the-authors-checkout.md) says why it is there.
 - **A gate has no time limit.** One that hangs keeps the run waiting.
 - **An agent ends** with an answer: it is done, or it asks a question. A question ends the run, because
   nobody is there to answer. The reviewer cannot ask: its answer is its findings, or that it has none. An
@@ -365,9 +384,12 @@ flowchart LR
   prompt of the next agent, and never runs it.
 - **A path is text of an agent too.** The script passes it to git literally, and shows it with control
   characters and line breaks spelled out.
-- **The token is masked** in the logs of the agents, in the review log, in the messages of the run and in the
-  output of the gate, before it is shown, kept or given to an agent. An agent can read it, and nothing
-  searches the files it commits.
+- **The token is masked** in the logs of the steps, in the review log, in the messages of the run and in the
+  output of the gate, before it is shown, kept or given to an agent. A log gets only whole lines, so that no part of a
+  token is on the disk before the rest of it came. An agent can read the token, and nothing searches the files it
+  commits.
+- **No sandbox shows the logs.** They are in the author's checkout, and a sandbox shows only the worktree of the
+  run and the git directory of the repository.
 
 ## Glossary
 

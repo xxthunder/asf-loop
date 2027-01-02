@@ -52,8 +52,15 @@ const say = (text) => print({ type: "assistant", message: { content: [{ type: "t
 writeFileSync(join(root, `${promptName(turn)}.prompt`), readFileSync(0, "utf8"));
 appendFileSync(join(root, "events"), `${role}\n`);
 print({ type: "system", subtype: "init", session_id: "00000000-0000-4000-8000-000000000000" });
-say(`I am the ${role}.\n`);
-if (agent.saysFirst !== undefined) say(`${agent.saysFirst}\n`);
+// Like the real one, without a line break at the end of a message. Sandcastle joins messages that follow each other
+// within 50 ms, as no real ones do, unless there are 80 characters: so this one is long.
+say(`I am the ${role}. First I read what is there, then I do my part of the work, and then I say what came of it.`);
+if (agent.saysFirst !== undefined) say(agent.saysFirst);
+if (agent.calls !== undefined) {
+  const content = [{ type: "tool_use", id: "toolu_1", name: "Bash", input: { command: agent.calls } }];
+  const usage = { input_tokens: 45, cache_creation_input_tokens: 300, cache_read_input_tokens: 12_000, output_tokens: 7 };
+  print({ type: "assistant", message: { content, usage } });
+}
 // The work shares no stream with this process: it would keep it open after this process was killed.
 const work = spawnSync("sh", ["-e", "-c", agent.work], { stdio: ["ignore", "ignore", "pipe"], encoding: "utf8" });
 if (work.status !== 0) {

@@ -37,12 +37,18 @@ One execution of the command for one item.
 _Avoid_: job, session
 
 **Not started**:
-The outcome of a run that was refused before it began and has changed nothing.
+The outcome of a run that was refused before it began and has changed nothing. Only the log of its
+sandbox can be left.
 _Avoid_: failed, skipped
 
 **Stop**:
 The end of a run that began and did not complete its delivery. What was built stays for the author.
 _Avoid_: failure, abort, crash
+
+**Step**:
+One part of a run, with a beginning, a result and a log of its own: the sandbox, a gate, a turn of an agent or the
+delivery.
+_Avoid_: phase, stage
 
 **Base**:
 The commit the work starts from: the default branch, with the item In Progress.

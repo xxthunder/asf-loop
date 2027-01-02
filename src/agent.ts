@@ -1,10 +1,10 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { devNull } from "node:os";
 import { claudeCode, type Sandbox } from "@ai-hero/sandcastle";
 import { reason } from "./exec.ts";
 import { foldersOf } from "./files.ts";
 import type { Prompt } from "./prompts.ts";
 import type { Run } from "./start.ts";
+import type { Write } from "./steps.ts";
 import { printable } from "./text.ts";
 import { masked } from "./token.ts";
 
@@ -16,8 +16,13 @@ export interface Turn {
   /** The ID of its session of Claude Code, a UUID. A further turn continues it. */
   readonly session: string;
   readonly prompt: Prompt;
-  /** What a further turn is for, as the name of its log says it, such as `fix-1`. Missing in the first turn. */
+  /** What a further turn is for, as the name of its step says it, such as `fix-1`. Missing in the first turn. */
   readonly further?: string;
+}
+
+/** The name of the step in which the agent has this turn. */
+export function stepName({ role, further }: Turn): string {
+  return further === undefined ? role : `${role}-${further}`;
 }
 
 /** What an agent says when it ends. */
@@ -46,17 +51,17 @@ export function claudeAgent(tokens: Record<string, string>, extraArgs: readonly 
 /**
  * Lets an agent work until it is done and returns what it said with that. Commits what it left
  * uncommitted, except for the reviewer, whose changes do not count. Throws when it asks a question or
- * fails. No token is in what it returns; the reason it throws is masked where it is printed.
+ * fails. No token is in what it returns; what it writes and the reason it throws are masked where they are shown.
  */
 export async function runAgent(
   turn: Turn,
   run: Run,
   sandbox: Sandbox,
-  logs: string,
+  write: Write,
   tokens: Record<string, string>,
 ): Promise<Answer> {
   const { role } = turn;
-  const text = await work(turn, sandbox, logs, tokens).catch((error: unknown) => {
+  const text = await work(turn, sandbox, write, tokens).catch((error: unknown) => {
     throw failure(role, reason(error));
   });
   if (role === "reviewer") {
@@ -117,32 +122,35 @@ function lastBlock(text: string, tag: string): { start: number; content: string 
   return { start, content: text.slice(start + open.length, end).trim() };
 }
 
-export function maskLog(log: string, tokens: Record<string, string>): void {
-  writeFileSync(log, masked(readFileSync(log, "utf8"), tokens));
-}
-
-/** Everything the agent said, and its log, both without the tokens. */
+/** Returns everything the agent said, without the tokens. Writes that and its calls of tools down as it works. */
 async function work(
   { role, session, prompt, further }: Turn,
   sandbox: Sandbox,
-  logs: string,
+  write: Write,
   tokens: Record<string, string>,
 ): Promise<string> {
-  const log = join(logs, further === undefined ? `${role}.log` : `${role}-${further}.log`);
-  try {
-    const { stdout } = await sandbox.run({
-      name: role,
-      agent: claudeAgent(tokens, [further === undefined ? "--session-id" : "--resume", session]),
-      ...prompt,
-      // The variable is for the tests of this repository only.
-      idleTimeoutSeconds: Number(process.env["ASF_LOOP_IDLE_TIMEOUT"] ?? IDLE_TIMEOUT_SECONDS),
-      logging: { type: "file", path: log, timestamps: true },
-    });
-    return masked(stdout, tokens);
-  } finally {
-    // Sandcastle writes the log itself, so it can only be cleaned once the agent has ended.
-    if (existsSync(log)) maskLog(log, tokens);
+  const { stdout, iterations } = await sandbox.run({
+    name: role,
+    agent: claudeAgent(tokens, [further === undefined ? "--session-id" : "--resume", session]),
+    ...prompt,
+    // The variable is for the tests of this repository only.
+    idleTimeoutSeconds: Number(process.env["ASF_LOOP_IDLE_TIMEOUT"] ?? IDLE_TIMEOUT_SECONDS),
+    logging: {
+      type: "file",
+      // Sandcastle would write the tokens into a log of its own.
+      path: devNull,
+      onAgentStreamEvent: (event) => {
+        // A message is whole but has no line break at its end, without which it would wait for the next one.
+        if (event.type === "text") write(event.message.replace(/\n?$/, "\n"));
+        if (event.type === "toolCall") write(`${event.name}(${event.formattedArgs})\n`);
+      },
+    },
+  });
+  // In the words of Sandcastle's own log, by which the author measures runs.
+  for (const { contextWindow } of iterations) {
+    if (contextWindow !== undefined) write(`Context window: ${Math.ceil(contextWindow.tokens / 1000)}k\n`);
   }
+  return masked(stdout, tokens);
 }
 
 /**

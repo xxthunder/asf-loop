@@ -379,6 +379,21 @@ test("a refused push stops the run", (t) => {
   assertNothingDelivered(target);
 });
 
+test("a stop on a push that a signal ended names the signal", (t) => {
+  // Arrange: git ends when the delivery pushes, and says nothing
+  const target = new Target(t, PULLED);
+  const git = target.which("git");
+  target.wrap("git", `case "$*" in *" push --quiet origin "*) kill -KILL $$ ;; esac\nexec ${git} "$@"`);
+
+  // Act
+  const outcome = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  const reason = /^stopped: the push was refused: git was ended by SIGKILL$/m;
+  assertStopped(target, outcome, reason, ["tester", "implementer", "reviewer"]);
+  assertNothingDelivered(target);
+});
+
 test("the command left to run after a refused push pushes the branch and opens the pull request", (t) => {
   // Arrange
   const target = new Target(t, PULLED);

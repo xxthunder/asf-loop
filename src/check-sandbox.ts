@@ -123,7 +123,7 @@ async function check(repo: string | undefined, tokens: Record<string, string>): 
       secrets: Object.values({ ...secrets(process.env), ...tokens }).filter(isLong).map(fingerprint),
     });
     const open = chooseSandbox(checkout, definitionEntries, () => programs, new AbortController().signal);
-    const opened = await open();
+    const opened = await open((text) => process.stderr.write(text));
     await using sandbox = opened.sandbox;
     const network = Object.keys(networkSettings().env);
     const gate = await asTheGate(sandbox);

@@ -13,6 +13,7 @@ import {
   reviewLog,
   reviewLogSections,
   type Role,
+  stepLog,
   Target,
   TOKEN_FROM_ENV,
 } from "./target.ts";
@@ -298,16 +299,15 @@ test("each turn of a review round has a log of its own", (t) => {
 
   // Assert
   assert.equal(exitCode, 0, output);
-  const logs = /^logs: (.+)$/m.exec(output)?.[1] ?? "";
-  for (const [file, role] of [
-    ["implementer.log", "implementer"],
-    ["implementer-review-1.log", "implementer"],
-    ["implementer-review-2.log", "implementer"],
-    ["reviewer.log", "reviewer"],
-    ["reviewer-2.log", "reviewer"],
-    ["reviewer-3.log", "reviewer"],
+  for (const [step, role] of [
+    ["implementer", "implementer"],
+    ["implementer-review-1", "implementer"],
+    ["implementer-review-2", "implementer"],
+    ["reviewer", "reviewer"],
+    ["reviewer-review-1", "reviewer"],
+    ["reviewer-review-2", "reviewer"],
   ] as const) {
-    assert.equal(read(logs, file).match(/I am the \w+\./g)?.join(), `I am the ${role}.`, file);
+    assert.equal(stepLog({ output }, step).match(/I am the \w+\./g)?.join(), `I am the ${role}.`, step);
   }
 });
 

@@ -2,12 +2,13 @@ import { join } from "node:path";
 import { SCRIPTS } from "./backlog.ts";
 import { exec, git, reason } from "./exec.ts";
 import type { Run } from "./start.ts";
+import type { Write } from "./steps.ts";
 
 /**
- * Pushes the commit from the delivery clone and opens the pull request; returns its URL. A refusal
+ * Pushes the commit from the delivery clone and opens the pull request, writes down both, and returns its URL. A refusal
  * throws the reason and the command that is left to run, which needs the clone and the body file.
  */
-export function deliver(run: Run, clone: string, commit: string, bodyFile: string): string {
+export function deliver(run: Run, clone: string, commit: string, bodyFile: string, write: Write): string {
   const push = ["push", "--quiet", "origin", `${commit}:refs/heads/${run.branch}`];
   const open = [
     ...["run", "--quiet", join(SCRIPTS, "host.py"), "pr", clone],
@@ -16,8 +17,10 @@ export function deliver(run: Run, clone: string, commit: string, bodyFile: strin
   ];
   const openLine = shellLine("uv", ...open);
   attempt("push", `${shellLine("git", "-C", clone, ...push)} && ${openLine}`, () => git(clone, ...push));
+  write(`pushed ${commit} to the branch ${run.branch}\n`);
   const answer = attempt("pull request", openLine, () => exec("uv", open, SCRIPTS));
   const { url }: { url: string } = JSON.parse(answer);
+  write(`opened the pull request ${url}\n`);
   return url;
 }
 

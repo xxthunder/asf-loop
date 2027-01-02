@@ -8,13 +8,14 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 const MAIN = join(import.meta.dirname, "..", "src", "main.ts");
@@ -135,6 +136,8 @@ export interface Agent {
   readonly work: string;
   /** What it says before the work. */
   readonly saysFirst?: string;
+  /** The command of a call of Bash it reports before the work, with a context window of 12345 tokens. It runs nothing. */
+  readonly calls?: string;
   /** The text it ends with. */
   readonly says: string;
   readonly exitCode?: number;
@@ -542,18 +545,43 @@ export function assertStopped(target: Target, outcome: Outcome, reason: RegExp, 
   assertLogs(target, output, agents);
 }
 
-/** The command said where the logs are, and each agent that ran has one there, outside the worktree. */
-export function assertLogs(target: Target, output: string, agents: readonly Role[]): void {
-  const folder = /^logs: (.+)$/m.exec(output)?.[1];
-  assert.ok(folder !== undefined, output);
-  assert.ok(!`${folder}/`.startsWith(`${target.worktree("ABC-001")}/`), folder);
-  for (const role of agents) assert.match(read(folder, `${role}.log`), new RegExp(`I am the ${role}\\.`));
+/** What a run has printed, also while it goes on. */
+type Printed = Pick<Outcome, "output">;
+
+/** The folder of the run, as the command names it: each time the same one. */
+export function logFolder({ output }: Printed): string {
+  const [folder, ...others] = new Set([...output.matchAll(/^logs: (.+)$/gm)].map(([, path = ""]) => path));
+  assert.ok(folder !== undefined, `no line says where the logs are: ${output}`);
+  assert.deepEqual(others, [], output);
+  return folder;
 }
 
-/** The review log at the path the command printed. */
-export function reviewLog({ output }: Outcome): { path: string; text: string } {
-  const path = /^review log: (.+)$/m.exec(output)?.[1];
-  assert.ok(path !== undefined, output);
+/** The names of the logs of the steps, in the order of their numbers. */
+export function stepLogs(outcome: Printed): string[] {
+  return readdirSync(logFolder(outcome)).filter((name) => /^\d\d-.+\.log$/.test(name)).sort();
+}
+
+/** The log of the step with this name, whatever its number is. */
+export function stepLog(outcome: Printed, step: string): string {
+  const [file, ...others] = stepLogs(outcome).filter((name) => name.slice(3) === `${step}.log`);
+  assert.ok(file !== undefined, `no log of ${step}: ${readdirSync(logFolder(outcome)).join(", ")}`);
+  assert.deepEqual(others, []);
+  return read(logFolder(outcome), file);
+}
+
+/** The command said where the logs are, in the author's checkout, and each agent that ran has one there. */
+export function assertLogs(target: Target, output: string, agents: readonly Role[]): void {
+  const folder = logFolder({ output });
+  assert.equal(dirname(folder), join(target.repo, ".asf-loop", "abc-001"));
+  assert.match(basename(folder), /^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z$/);
+  for (const role of agents) assert.match(stepLog({ output }, role), new RegExp(`I am the ${role}\\.`));
+}
+
+/** The review log at the path the command printed, which is in the folder of the run. */
+export function reviewLog(outcome: Outcome): { path: string; text: string } {
+  const path = /^review log: (.+)$/m.exec(outcome.output)?.[1];
+  assert.ok(path !== undefined, outcome.output);
+  assert.equal(path, join(logFolder(outcome), "review.md"));
   return { path, text: read(path) };
 }
 

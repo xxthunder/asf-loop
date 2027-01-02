@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { test } from "node:test";
-import { BRANCH, gate, PULL_REQUEST_URL, read, Target } from "./target.ts";
+import { BRANCH, gate, logFolder, PULL_REQUEST_URL, read, Target } from "./target.ts";
 
 test("an Open item is In Progress on the remote's default branch before the gate runs", (t) => {
   // Arrange: only the first run of the gate looks at the remote
@@ -59,7 +59,7 @@ test("a gate that is red on the base stops the run with its output, and branch a
   assert.match(target.onRemote("docs/backlog/abc-001.md"), /^status: In Progress$/m);
 });
 
-test("a run that stops on a red base leaves no run folder behind", (t) => {
+test("a run that stops on a red base keeps the logs of its steps and nothing else", (t) => {
   // Arrange
   const target = new Target(t, { files: { "scripts/gate": "#!/bin/sh\nexit 3\n" } });
 
@@ -68,7 +68,7 @@ test("a run that stops on a red base leaves no run folder behind", (t) => {
 
   // Assert
   assert.equal(exitCode, 1, output);
-  assert.ok(!existsSync(`${target.worktree("ABC-001")}.runs`));
+  assert.deepEqual(readdirSync(logFolder({ output })).sort(), ["01-sandbox.log", "02-gate-base.log"]);
 });
 
 /** Leaves a folder in the worktree that cannot be removed as it is, as a package cache does. */

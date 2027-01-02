@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
-import { BRANCH, gate, read, refuses, Target, TOKEN_FROM_ENV } from "./target.ts";
+import { BRANCH, gate, read, refuses, stepLog, Target, TOKEN_FROM_ENV } from "./target.ts";
 
 const TOKEN_FROM_FILE = "token-from-file";
 const NO_TOKEN_IN_ENV: NodeJS.ProcessEnv = { CLAUDE_CODE_OAUTH_TOKEN: undefined };
@@ -17,13 +17,6 @@ const NOTES_ITS_TOKEN = {
 echo hello > greeting.txt; git add .; git commit -q -m 'work in progress'`,
   },
 };
-
-/** The folder of the logs, as the command names it. */
-function logs(output: string): string {
-  const folder = /^logs: (.+)$/m.exec(output)?.[1];
-  assert.ok(folder !== undefined, output);
-  return folder;
-}
 
 /** The token is nowhere in the text, and the mask shows where it was. */
 function assertMasked(text: string, token: string): void {
@@ -121,7 +114,7 @@ test("a token an implementer repeats is masked in everything the run leaves behi
   // Assert
   assert.equal(exitCode, 0, output);
   assert.ok(!output.includes(TOKEN_FROM_ENV), output);
-  assertMasked(read(logs(output), "implementer.log"), TOKEN_FROM_ENV);
+  assertMasked(stepLog({ output }, "implementer"), TOKEN_FROM_ENV);
   assertMasked(target.pullRequests()[0]?.body ?? "", TOKEN_FROM_ENV);
   assertMasked(target.inRemote("log", "-1", "--format=%B", BRANCH), TOKEN_FROM_ENV);
 });
@@ -149,7 +142,7 @@ test("a token a reviewer repeats in its doubts is masked in its log and in the b
 
   // Assert
   assert.equal(exitCode, 0, output);
-  assertMasked(read(logs(output), "reviewer.log"), TOKEN_FROM_ENV);
+  assertMasked(stepLog({ output }, "reviewer"), TOKEN_FROM_ENV);
   assertMasked(target.pullRequests()[0]?.body ?? "", TOKEN_FROM_ENV);
 });
 
@@ -164,7 +157,21 @@ test("a token a tester puts into its question is masked in the message and the l
   // Assert
   assert.equal(exitCode, 1, output);
   assertMasked(output, TOKEN_FROM_ENV);
-  assertMasked(read(logs(output), "tester.log"), TOKEN_FROM_ENV);
+  assertMasked(stepLog({ output }, "tester"), TOKEN_FROM_ENV);
+});
+
+test("a token of the environment that ends with a line break is masked in the message and the log", (t) => {
+  // Arrange
+  const says = `<question>Is ${TOKEN_FROM_ENV} the greeting?</question>`;
+  const target = new Target(t, { agents: { tester: { says } } });
+
+  // Act
+  const { exitCode, output } = target.run(["ABC-001", target.repo], { CLAUDE_CODE_OAUTH_TOKEN: `${TOKEN_FROM_ENV}\n` });
+
+  // Assert
+  assert.equal(exitCode, 1, output);
+  assertMasked(output, TOKEN_FROM_ENV);
+  assertMasked(stepLog({ output }, "tester"), TOKEN_FROM_ENV);
 });
 
 test("a token in what a failed agent printed is masked in the reason of the stop", (t) => {
@@ -207,7 +214,7 @@ test("a token a failed agent repeats is masked in its log", (t) => {
 
   // Assert
   assert.equal(exitCode, 1, output);
-  assertMasked(read(logs(output), "implementer.log"), TOKEN_FROM_ENV);
+  assertMasked(stepLog({ output }, "implementer"), TOKEN_FROM_ENV);
 });
 
 test("a token an agent repeats is masked in its log when the run is interrupted", async (t) => {
@@ -227,5 +234,5 @@ test("a token an agent repeats is masked in its log when the run is interrupted"
   // Assert
   assert.equal(run.exitCode, 1, said);
   assert.match(said, /^stopped: .*interrupted/m);
-  assertMasked(read(logs(said), "tester.log"), TOKEN_FROM_ENV);
+  assertMasked(stepLog({ output: said }, "tester"), TOKEN_FROM_ENV);
 });

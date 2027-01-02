@@ -12,7 +12,8 @@ const VARIABLES = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"];
  */
 export function readTokens(): Record<string, string> {
   const fromEnv = VARIABLES.flatMap((name) => {
-    const value = process.env[name];
+    // Without a line break at its end, which would keep it from being found and masked.
+    const value = process.env[name]?.trim();
     return value ? [[name, value]] : [];
   });
   if (fromEnv.length > 0) return Object.fromEntries(fromEnv);

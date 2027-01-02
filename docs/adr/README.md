@@ -14,6 +14,7 @@ Why this repository looks the way it does. One decision per file, at `NNNN-kebab
 | [0006](0006-the-reviewer-works-in-the-shared-worktree.md) | The reviewer works in the shared worktree, and the script resets it | Accepted, narrowed by ADR-0007 | 2026-12-29 |
 | [0007](0007-the-gate-runs-in-the-agents-worktree.md) | The gate runs in the agents' worktree | Accepted | 2026-12-30 |
 | [0008](0008-the-dev-container-is-the-sandbox-where-a-repository-has-one.md) | The dev container is the sandbox where a repository has one | Accepted | 2026-12-30 |
+| [0009](0009-the-script-writes-the-logs-into-the-authors-checkout.md) | The script writes the logs, into the author's checkout | Accepted | 2027-01-02 |
 
 ## Notes
 

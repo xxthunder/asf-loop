@@ -11,7 +11,8 @@ export function exec(command: string, args: readonly string[], cwd?: string): st
   });
   if (result.error) throw new Error(`${command} cannot run: ${result.error.message}`);
   if (result.status !== 0) {
-    throw new Error(result.stderr.trim() || `${command} ended with exit code ${result.status}`);
+    const end = result.signal === null ? `ended with exit code ${result.status}` : `was ended by ${result.signal}`;
+    throw new Error(result.stderr.trim() || `${command} ${end}`);
   }
   return result.stdout;
 }

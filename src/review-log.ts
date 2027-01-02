@@ -5,9 +5,9 @@ import { pathList, quote, quotedEnd } from "./text.ts";
 import { masked } from "./token.ts";
 
 /** The name of the review log in the folder of a run. */
-export const REVIEW_LOG = "review-log.md";
+export const REVIEW_LOG = "review.md";
 
-/** What came of one step of a run. A part that is missing does not belong to the step. */
+/** What came of one part of a run. A field that is missing does not belong to the part. */
 export interface Entry {
   readonly title: string;
   /** The red gate a fix round is for. */
@@ -26,9 +26,9 @@ export interface Entry {
   findings?: string;
   /** The doubts the reviewer leaves; empty when there are none. */
   doubts?: string;
-  /** The gate's verdict at the end of the step. */
+  /** The gate's verdict at the end of the part. */
   verdict?: GateResult;
-  /** Why the run stopped in this step. */
+  /** Why the run stopped in this part. */
   stopped?: string;
 }
 
@@ -44,11 +44,11 @@ export class ReviewLog {
     this.#tokens = tokens;
   }
 
-  /** Carries out a step, which fills in its entry, and writes the entry down, also when the step throws. */
-  async record<T>(title: string, step: (entry: Entry) => Promise<T>): Promise<T> {
+  /** Carries out a part, which fills in its entry, and writes the entry down, also when the part throws. */
+  async record<T>(title: string, part: (entry: Entry) => Promise<T>): Promise<T> {
     const entry: Entry = { title };
     try {
-      return await step(entry);
+      return await part(entry);
     } catch (error) {
       entry.stopped = reason(error);
       throw error;

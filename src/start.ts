@@ -11,8 +11,9 @@ import { removeIfEmpty } from "./files.ts";
 import { readGeneralRubric } from "./rubric.ts";
 import { readDelivery, readGate, readRubric, RULE_PATHS } from "./rules.ts";
 import { chooseSandbox, type Opened } from "./run-sandbox.ts";
+import type { Steps } from "./steps.ts";
 
-/** What the steps after the start work with. */
+/** What the parts after the start work with. */
 export interface Run {
   /** The author's repository. */
   readonly repo: string;
@@ -43,11 +44,11 @@ export interface Started {
 }
 
 /**
- * The steps Check and Pull, and the branch, worktree and sandbox of the step Base. The second look at the
+ * Checks and pulls the item, and creates the branch, the worktree and the sandbox. The second look at the
  * default branch and the push of the pull come last, so that whatever fails here leaves the item, the branches
- * and the remote as they were.
+ * and the remote as they were. Opening the sandbox is the first step that has a log.
  */
-export async function start(itemId: string, repoPath: string, signal: AbortSignal): Promise<Started> {
+export async function start(itemId: string, repoPath: string, steps: Steps, signal: AbortSignal): Promise<Started> {
   const repo = git(repoPath, "rev-parse", "--show-toplevel");
   const originUrl = git(repo, "remote", "get-url", "origin");
   refusePassword(repo);
@@ -66,6 +67,7 @@ export async function start(itemId: string, repoPath: string, signal: AbortSigna
     refuseLeftovers(repo, item.id, worktree);
     const programs = () => ({ claude: findProgram("claude") });
     const open = chooseSandbox(worktree, listDefinitionPlaces((...args) => git(checkout, ...args)), programs, signal);
+    steps.place(repo, item.id);
     if (item.status === "Open") commitPull(checkout, item);
     let base = git(checkout, "rev-parse", "HEAD");
     // Agents and gate compare with it, and the author's repository need not track the default branch.
@@ -76,11 +78,11 @@ export async function start(itemId: string, repoPath: string, signal: AbortSigna
     git(repo, "branch", "--no-track", branch, base);
     try {
       git(repo, "worktree", "add", "--quiet", worktree, branch);
-      opened = await open();
+      opened = await steps.run("sandbox", open, () => "ready");
       signal.throwIfAborted();
       base = await settleBase(repo, item, { defaultBranch, tip }, base, worktree, signal);
     } catch (error) {
-      // Each step on its own: what one of them cannot take back must not hide the reason of the start.
+      // Each part on its own: what one of them cannot take back must not hide the reason of the start.
       const left: string[] = [];
       await attempt(left, "the sandbox", () => opened?.sandbox.close());
       await removeWork(left, repo, branch, worktree);
@@ -256,10 +258,10 @@ async function removeWork(left: string[], repo: string, branch: string, worktree
   });
 }
 
-/** Runs a step of the cleanup and notes what it leaves when it fails. */
-async function attempt(left: string[], what: string, step: () => unknown): Promise<void> {
+/** Runs a part of the cleanup and notes what it leaves when it fails. */
+async function attempt(left: string[], what: string, part: () => unknown): Promise<void> {
   try {
-    await step();
+    await part();
   } catch (error) {
     left.push(`${what}: ${reason(error)}`);
   }
