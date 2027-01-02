@@ -192,6 +192,8 @@ export interface TargetOptions {
   readonly devContainer?: Readonly<Record<string, unknown>>;
   /** The URL of origin instead of the path of the remote: a repository at github.com, over ssh. */
   readonly github?: `git@github.com:${string}`;
+  /** The name of the folder of the repository, for one with special characters. */
+  readonly folder?: string;
 }
 
 export interface PullRequest {
@@ -233,7 +235,7 @@ export class Target {
       open();
       rmSync(this.root, { recursive: true, force: true });
     });
-    this.repo = join(this.root, "target");
+    this.repo = join(this.root, options.folder ?? "target");
     this.remote = join(this.root, "remote.git");
     this.notes = inContainer ? join(this.repo, ".git", "notes") : this.root;
     const gitConfig = join(this.root, "gitconfig");
@@ -590,6 +592,14 @@ export function logFolder({ output }: Printed): string {
   assert.ok(folder !== undefined, `no line says where the logs are: ${output}`);
   assert.deepEqual(others, [], output);
   return folder;
+}
+
+/**
+ * What is in the folder of a run. Without the file that can hold the lines of all steps again: only the command
+ * that follows a run needs it, and the tests look at what that command prints.
+ */
+export function filesOfRun(outcome: Printed): string[] {
+  return readdirSync(logFolder(outcome)).filter((name) => name !== "run.log").sort();
 }
 
 /** The names of the logs of the steps, in the order of their numbers. */

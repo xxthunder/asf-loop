@@ -14,12 +14,18 @@ change them, and when they are still there after the next run of the item.
 
 ## Decision
 
-The script writes all logs itself, one for each step. Every line goes through one place, which masks the token
-before the line is on the disk. Sandcastle only reports what an agent says and its calls of some tools.
+The script writes all logs itself: one for each step, and `run.log` with the lines of all steps. Every line
+goes through one place, which masks the token before the line is on the disk. Sandcastle only reports what an agent
+says and its calls of some tools.
 
 The logs of a run are in `.asf-loop/<item-id>/<time>/` in the author's own checkout. A `.gitignore` in
 `.asf-loop/` makes git ignore the folder and itself, so the target repository needs no change. The script never
 deletes a log.
+
+The author follows a run with `tail` on `run.log`, and the terminal shows the whole command. `tail` follows only
+files that are there when it starts, and the logs of the later steps are not. One file with everything is there from
+the beginning, and needs no program of our own. With `--pid` and the process number of the run, `tail` ends when the
+run does.
 
 ## Alternatives considered
 
@@ -28,6 +34,8 @@ deletes a log.
 - **A folder next to the worktree of the run.** No sandbox shows it either, but it is out of the author's sight.
 - **The worktree of the run.** The agents can change everything in it, and it is deleted before the next run of the
   item.
+- **A command of our own that follows the logs of the steps.** It would save the second copy, but is one more program
+  to build and to keep.
 
 ## Consequences
 
@@ -36,6 +44,8 @@ deletes a log.
   as that an agent is silent.
 - The author's checkout gets a folder that git does not show. The logs add up until the author deletes them, and
   `git clean -x` removes them too.
-- A line gets into the log when it is complete. The last, unfinished one follows at the end of the step, and is lost
+- Every line is on the disk twice. The process number of a run that is over can belong to another program, and the
+  command would then wait for that one; `run.log` can be read without it.
+- A line gets into the logs when it is complete. The last, unfinished one follows at the end of the step, and is lost
   when the command is killed.
 - The delivery clone is in the same folder, where no sandbox shows it, as long as the run needs it.

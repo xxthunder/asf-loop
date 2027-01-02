@@ -1,13 +1,18 @@
-// Each step of a run has a log of its own in the author's checkout, and the terminal says which step begins and ends.
+// Each step of a run has a log of its own in the author's checkout, and the terminal says which step begins and ends
+// and which command follows the run.
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { on, once } from "node:events";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import {
   type Agent,
   assertLogs,
+  type Background,
   BRANCH,
+  filesOfRun,
   gate,
   inBackground,
   logFolder,
@@ -60,7 +65,7 @@ function assertBeginsAndEnds(log: readonly string[], step: string, result: strin
   assert.match(last, / after \d+ s$/);
 }
 
-test("a run without findings leaves a numbered log for each step, the review log and nothing else", (t) => {
+test("a run without findings leaves a numbered log for each step, the review log and nothing it worked with", (t) => {
   // Arrange
   const target = new Target(t);
 
@@ -69,7 +74,7 @@ test("a run without findings leaves a numbered log for each step, the review log
 
   // Assert
   assert.equal(outcome.exitCode, 0, outcome.output);
-  assert.deepEqual(readdirSync(logFolder(outcome)).sort(), [...WITHOUT_FINDINGS, "review.md"]);
+  assert.deepEqual(filesOfRun(outcome), [...WITHOUT_FINDINGS, "review.md"]);
 });
 
 test("a review round adds a log for the implementer and one for the reviewer", (t) => {
@@ -236,7 +241,7 @@ test("the log of an agent has its calls of Bash, without a token, and the size o
   ]);
 });
 
-test("the log of each turn of the implementer names the file whose change was undone", (t) => {
+test("the log of each turn of the implementer names the file whose change was undone, and so does that of the run", (t) => {
   // Arrange: the first turn changes the gate, and the one of the review round the test of the tester
   const target = new Target(t, {
     agents: {
@@ -251,6 +256,7 @@ test("the log of each turn of the implementer names the file whose change was un
 
   // Assert
   assert.equal(outcome.exitCode, 0, outcome.output);
+  const all = read(logFolder(outcome), "run.log").split("\n");
   for (const [step, path] of [
     ["5, implementer", "scripts/gate"],
     ["7, implementer-review-1", "greeting.test"],
@@ -260,6 +266,7 @@ test("the log of each turn of the implementer names the file whose change was un
     const log = stepLog(outcome, name);
     const told = log.split("\n").filter((line) => /\bundone\b/.test(line) && line.includes(path));
     assert.equal(told.length, 1, `not one line says that the change to ${path} was undone: ${log}`);
+    assert.equal(all.filter((line) => line === told[0]).length, 1, all.join("\n"));
   }
 });
 
@@ -430,6 +437,186 @@ while test -e @root@/works; do sleep 0.2; done`;
   assert.equal(namedLog(outcome), join(logFolder(outcome), "02-gate-base.log"));
 });
 
+/** An implementer that works until the file `works` is gone, and then does what the default one does. */
+const WORKS_UNTIL_TOLD: Partial<Agent> = {
+  work: "touch @root@/works; while test -e @root@/works; do sleep 0.1; done; echo hello > greeting.txt",
+};
+
+/** The command that the terminal shows for following the run, right after the folder of the logs. */
+function commandToFollow(output: string): string {
+  const command = /^logs: .+\nfollow: (.+)\n/m.exec(output)?.[1];
+  assert.ok(command !== undefined, `no line after the folder of the logs says how to follow the run: ${output}`);
+  return command;
+}
+
+/** The same for a run in the background, as soon as it is shown. */
+async function shownCommand({ run, said }: Background): Promise<string> {
+  assert.ok(run.stderr);
+  for await (const _ of on(run.stderr, "data", { close: ["end"], signal: AbortSignal.timeout(30_000) })) {
+    if (/^logs: .+\n.+\n/m.test(said())) break;
+  }
+  return commandToFollow(said());
+}
+
+interface Follower {
+  /** What it has printed on standard output so far. */
+  readonly printed: () => string;
+  /** Waits until it has ended by itself, and fails when it does not. */
+  readonly ends: () => Promise<void>;
+}
+
+/** Runs the command that follows a run, as the author does: in a shell that is somewhere else. */
+function follow(t: TestContext, target: Target, command: string): Follower {
+  // In a process group of its own, so that what the shell starts can be killed with it.
+  const shell = spawn("sh", ["-c", command], { cwd: target.root, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  let printed = "";
+  let complained = "";
+  let ended = false;
+  shell.stdout.setEncoding("utf8").on("data", (chunk: string) => (printed += chunk));
+  shell.stderr.setEncoding("utf8").on("data", (chunk: string) => (complained += chunk));
+  shell.on("close", () => (ended = true));
+  t.after(() => {
+    if (!ended && shell.pid !== undefined) process.kill(-shell.pid, "SIGKILL");
+  });
+  const ends = async (): Promise<void> => {
+    for (const limit = Date.now() + 20_000; !ended; await setTimeout(50)) {
+      assert.ok(Date.now() < limit, `${command} does not end; it printed: ${printed}${complained}`);
+    }
+    assert.equal(shell.exitCode, 0, `${command}: ${complained}`);
+  };
+  return { printed: () => printed, ends };
+}
+
+/** Waits for the end of a run in the background. */
+async function runEnds({ run }: Background): Promise<void> {
+  if (run.exitCode === null) await once(run, "exit", { signal: AbortSignal.timeout(30_000) });
+}
+
+/** All lines of all logs of the steps, in the order of the steps. */
+function allLogs(outcome: Pick<Outcome, "output">): string {
+  return stepLogs(outcome).map((file) => read(logFolder(outcome), file)).join("");
+}
+
+test("the command the terminal shows first prints each step as it comes, all in order, and ends after the run", async (t) => {
+  // Arrange
+  const target = new Target(t, { agents: { implementer: WORKS_UNTIL_TOLD, reviewer: FINDS } });
+  const background = inBackground(t, target);
+  const command = await shownCommand(background);
+
+  // Act
+  const follower = follow(t, target, command);
+  const begins = / step 5, implementer: begins\n/;
+  await until("the command shows the fifth step", background, () => begins.test(follower.printed()));
+  await until("the implementer works", background, () => existsSync(join(target.root, "works")));
+  rmSync(join(target.root, "works"));
+  await runEnds(background);
+  await follower.ends();
+
+  // Assert
+  const outcome = { output: background.said() };
+  assert.equal(background.run.exitCode, 0, outcome.output);
+  assert.equal(stepLogs(outcome).length, 10);
+  assert.equal(follower.printed(), allLogs(outcome));
+});
+
+test("started in the middle of a run, the command prints the steps before too, and then the later ones", async (t) => {
+  // Arrange
+  const target = new Target(t, { agents: { implementer: WORKS_UNTIL_TOLD } });
+  const background = inBackground(t, target);
+  const command = await shownCommand(background);
+  await until("the implementer works", background, () => existsSync(join(target.root, "works")));
+
+  // Act
+  const follower = follow(t, target, command);
+  const begins = / step 5, implementer: begins\n/;
+  await until("the command shows the step that runs", background, () => begins.test(follower.printed()));
+  rmSync(join(target.root, "works"));
+  await runEnds(background);
+  await follower.ends();
+
+  // Assert
+  const outcome = { output: background.said() };
+  assert.equal(background.run.exitCode, 0, outcome.output);
+  assert.equal(follower.printed(), allLogs(outcome));
+});
+
+for (const [when, options] of [
+  ["after the end of a run", {}],
+  ["for a repository with a space and a single quote in its path", { folder: "the author's target" }],
+] as const) {
+  test(`${when}, the command prints the whole run and ends`, async (t) => {
+    // Arrange
+    const target = new Target(t, { ...options, agents: { tester: ASKS } });
+    const outcome = target.run(["ABC-001", target.repo]);
+    const command = commandToFollow(outcome.output);
+
+    // Act
+    const follower = follow(t, target, command);
+    await follower.ends();
+
+    // Assert
+    assert.equal(stepLogs(outcome).length, 3, outcome.output);
+    assert.equal(follower.printed(), allLogs(outcome));
+  });
+}
+
+test("the command ends when the run is interrupted, and shows that", async (t) => {
+  // Arrange
+  const target = new Target(t, { agents: { implementer: WORKS_UNTIL_TOLD } });
+  const background = inBackground(t, target);
+  const follower = follow(t, target, await shownCommand(background));
+  await until("the implementer works", background, () => existsSync(join(target.root, "works")));
+
+  // Act
+  background.run.kill("SIGINT");
+  await runEnds(background);
+  await follower.ends();
+
+  // Assert
+  assert.match(follower.printed(), / step 5, implementer: interrupted after \d+ s\n$/);
+  assert.equal(follower.printed(), allLogs({ output: background.said() }));
+});
+
+test("a token an agent repeats is masked in what the command prints", async (t) => {
+  // Arrange
+  const target = new Target(t, { agents: { tester: { ...ASKS, saysFirst: `it is ${TOKEN_FROM_ENV}` } } });
+  const background = inBackground(t, target);
+  const command = await shownCommand(background);
+
+  // Act
+  const follower = follow(t, target, command);
+  await runEnds(background);
+  await follower.ends();
+
+  // Assert
+  assert.match(follower.printed(), / it is \*\*\*/);
+  assert.ok(!follower.printed().includes(TOKEN_FROM_ENV), follower.printed());
+});
+
+test("a log that cannot be written costs only itself and one warning", (t) => {
+  // Arrange: a folder is where the log of the next step would be
+  const work = `mkdir "$(echo @root@/target/.asf-loop/abc-001/*)/04-gate-tests.log"
+echo 'a greeting' > greeting.test`;
+  const target = new Target(t, { agents: { tester: { work } } });
+
+  // Act
+  const outcome = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(outcome.exitCode, 0, outcome.output);
+  assert.equal(outcome.output.match(/^warning: a log is not complete: .+$/gm)?.length, 1, outcome.output);
+  const all = read(logFolder(outcome), "run.log");
+  assert.match(all, / step 4, gate-tests: begins\n[^]* greeting\.txt is missing\n[^]* step 4, gate-tests: red \(exit code 3\) after /);
+  for (const [step, result] of [
+    ["5, implementer", "done"],
+    ["6, reviewer", "no findings"],
+    ["7, gate-final", "green"],
+    ["8, delivery", "delivered"],
+  ] as const) {
+    assertBeginsAndEnds(lines(outcome, step.slice(3)), step, result);
+  }
+});
+
 test("a run refused before its first step leaves no folder for logs", (t) => {
   // Arrange
   const target = new Target(t);
@@ -440,5 +627,5 @@ test("a run refused before its first step leaves no folder for logs", (t) => {
   // Assert
   assert.equal(exitCode, 2, output);
   assert.ok(!existsSync(join(target.repo, ".asf-loop")));
-  assert.doesNotMatch(output, /^logs?: /m);
+  assert.doesNotMatch(output, /^(logs?|follow): /m);
 });

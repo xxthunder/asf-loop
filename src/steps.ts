@@ -1,10 +1,12 @@
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { reason } from "./exec.ts";
+import { quoted, reason } from "./exec.ts";
 import { masked } from "./token.ts";
 
 /** The folder for the logs of all runs, at the top of the author's checkout. */
 const LOGS = ".asf-loop";
+/** The lines of all steps, in the folder of a run. */
+const RUN_LOG = "run.log";
 
 /** What a step writes into its log, whole lines or parts of them. */
 export type Write = (text: string) => void;
@@ -12,7 +14,8 @@ export type Write = (text: string) => void;
 interface Step {
   /** What its first and its last line call it. */
   readonly label: string;
-  readonly log: string;
+  /** Its log, open until it ends, or nothing when that failed. */
+  readonly log: number | undefined;
   /** When it began, in milliseconds. */
   readonly began: number;
   /** The last line, as long as it is not complete: only in a whole line every token can be masked. */
@@ -20,14 +23,16 @@ interface Step {
 }
 
 /**
- * The steps of a run: numbers them, says on the terminal when each one begins and ends, and keeps a log of each.
- * One step runs at a time.
+ * The steps of a run: numbers them, says on the terminal when each one begins and ends, and keeps a log of each and
+ * one of them all. One step runs at a time.
  */
 export class Steps {
   readonly #tokens: Record<string, string>;
   #place: { readonly logs: string; readonly folder: string } | undefined;
   #count = 0;
   #running: Step | undefined;
+  /** The log of the whole run, open until the command ends. */
+  #runLog: number | undefined;
   #lastLog: string | undefined;
   #failed = false;
   #warned = false;
@@ -90,13 +95,19 @@ export class Steps {
       mkdirSync(folder, { recursive: true });
       const ignore = join(logs, ".gitignore");
       if (!existsSync(ignore)) writeFileSync(ignore, "*\n");
+      const runLog = join(folder, RUN_LOG);
+      // Before the command is shown, because `tail` takes only a file that is there.
+      this.#runLog = this.#tried(() => openSync(runLog, "a"));
       console.error(`logs: ${folder}`);
+      console.error(`follow: tail -n +1 -f --pid=${process.pid} ${quoted(runLog)}`);
     }
     const number = ++this.#count;
-    const log = join(folder, `${String(number).padStart(2, "0")}-${name}.log`);
+    const path = join(folder, `${String(number).padStart(2, "0")}-${name}.log`);
+    // Kept open, because a gate can print very many lines and each one is written as it comes.
+    const log = this.#tried(() => openSync(path, "a"));
     const step = { label: `step ${number}, ${name}`, log, began: Date.now(), rest: "" };
     this.#running = step;
-    this.#lastLog = log;
+    this.#lastLog = path;
     this.#failed = false;
     this.#say(step, `${step.label}: begins`);
     return step;
@@ -109,6 +120,8 @@ export class Steps {
     this.#running = undefined;
     this.#append(step, [...(step.rest === "" ? [] : [step.rest]), ...why]);
     this.#say(step, `${step.label}: ${result} after ${Math.round((Date.now() - step.began) / 1000)} s`);
+    const { log } = step;
+    if (log !== undefined) this.#tried(() => closeSync(log));
   }
 
   #write(step: Step, text: string): void {
@@ -125,16 +138,23 @@ export class Steps {
     console.error(line);
   }
 
-  /** All lines get into a log here, and at once, so that the author can follow it and an interrupt loses none. */
+  /** All lines get into the logs here, and at once, so that the author can follow them and an interrupt loses none. */
   #append({ log }: Step, lines: readonly string[]): void {
     const time = new Date().toISOString();
     const text = lines.map((line) => `${time} ${masked(line, this.#tokens)}\n`).join("");
+    for (const file of [log, this.#runLog]) {
+      if (file !== undefined) this.#tried(() => appendFileSync(file, text));
+    }
+  }
+
+  /** Does something with a log. A failure is worth a warning, not the result of the run. */
+  #tried<T>(action: () => T): T | undefined {
     try {
-      appendFileSync(log, text);
+      return action();
     } catch (error) {
-      // Worth a warning, not the result of the run.
       if (!this.#warned) console.error(`warning: a log is not complete: ${reason(error)}`);
       this.#warned = true;
+      return undefined;
     }
   }
 }

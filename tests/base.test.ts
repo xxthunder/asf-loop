@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
-import { BRANCH, gate, logFolder, PULL_REQUEST_URL, read, Target } from "./target.ts";
+import { BRANCH, filesOfRun, gate, PULL_REQUEST_URL, read, Target } from "./target.ts";
 
 test("an Open item is In Progress on the remote's default branch before the gate runs", (t) => {
   // Arrange: only the first run of the gate looks at the remote
@@ -68,7 +68,7 @@ test("a run that stops on a red base keeps the logs of its steps and nothing els
 
   // Assert
   assert.equal(exitCode, 1, output);
-  assert.deepEqual(readdirSync(logFolder({ output })).sort(), ["01-sandbox.log", "02-gate-base.log"]);
+  assert.deepEqual(filesOfRun({ output }), ["01-sandbox.log", "02-gate-base.log"]);
 });
 
 /** Leaves a folder in the worktree that cannot be removed as it is, as a package cache does. */

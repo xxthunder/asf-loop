@@ -135,7 +135,7 @@ http or https address of `origin` holds a password: use a credential helper inst
 rest of that file, so keep keys out of it too, for example in `http.extraHeader`, in the address of
 another remote or as a user name.
 
-The sandbox must not show the [logs](#usage) of the run. Bubblewrap shows every folder on `PATH`, so a run does not
+The sandbox must not show the [logs](#the-logs) of the run. Bubblewrap shows every folder on `PATH`, so a run does not
 start when your checkout, or a folder above it, is one of them: take it off `PATH`. Nor does it start when the
 checkout is inside the git directory of its repository, as with a worktree in a bare one. The run asks inside the
 sandbox before it goes on, also in a dev container.
@@ -211,9 +211,35 @@ What you have to know about it:
 src/main.ts <item-id> <path of its repository>
 ```
 
-A run first checks the item, the repository and your machine. Then it goes through these steps, and each one
-writes a log of its own. The number in the name of a log is the place of the step in this run, so it differs with
-the rounds. These are the logs of a run with one review round and one fix round:
+Start it in your clone of asf-loop; the path is that of your checkout of the target repository. A run first checks
+the item, the repository and your machine. Then the terminal shows where the logs are, how to follow the run, and
+each step as it begins and ends:
+
+```text
+logs: /home/you/shop/.asf-loop/shop-012/2027-01-02T15-28-57-032Z
+follow: tail -n +1 -f --pid=4711 '/home/you/shop/.asf-loop/shop-012/2027-01-02T15-28-57-032Z/run.log'
+step 1, sandbox: begins
+step 1, sandbox: ready after 2 s
+```
+
+### Follow a run
+
+Copy what stands after `follow:` into a second terminal on the same machine. It shows what the agents say and what
+the gates print, as it comes: the steps so far, then each later one, and it ends when the run does. Ctrl+C there ends
+only the following, not the run.
+
+The command reads the run log, `run.log`, which has the lines of all steps in their order. For a run that is over,
+open that file with `less` or `cat` instead: another program can have the process number of the run by then, and the
+command would wait for its end.
+
+The option `--pid` needs the `tail` of GNU, which the usual distributions of Linux have. Without it, leave the option
+out and end the command with Ctrl+C.
+
+### The steps
+
+A run goes through these steps, and each one writes a log of its own. The number in the name of a log is the place
+of the step in this run, so it differs with the rounds. These are the logs of a run with one review round and one
+fix round:
 
 | Step | What it does | Log |
 | --- | --- | --- |
@@ -240,37 +266,46 @@ gate that installs them again only brings them up to date.
 The item stays In Progress: merging the pull request and closing the item is up to you.
 
 The item, the gate and the delivery count as the default branch of the remote `origin` has them. The
-work gets the branch `feature/<item-id>-<slug>` and the worktree
-`<repository>.worktrees/<item-id>`, both next to your own checkout. That one gets the folder
-`.asf-loop/` for the logs; its files stay as they are.
+work gets the branch `feature/<item-id>-<slug>` and, next to your own checkout, the worktree
+`<repository>.worktrees/<item-id>`. Your checkout gets only the folder `.asf-loop/` for the logs; its files stay as
+they are.
+
+### The end of a run
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | The pull request is open. Its link is all there is on standard output |
 | 1 | The run stopped. The message names the reason, and the line `log: ...` after it the log of the step the run ended in; after a red gate that stops the run, the output of the gate is on the terminal too. Nothing was delivered, unless the pull request alone was refused |
-| 2 | The run did not start. The message says what is missing or in the way; in the repository nothing was changed. The log of the sandbox stays once the run has begun to open it, and a line `log: ...` names it when that failed. Where the branch or the worktree could not be taken back, further lines `left behind: ...` name what stays and why. For a dev container, `warning: the dev container may be left; ...` before the message names the command that finds it |
+| 2 | The run did not start. The message says what is missing or in the way; in the repository nothing was changed. Once the run has begun to open the sandbox, the folder of its logs stays, and a line `log: ...` names the log of the sandbox when that failed. Where the branch or the worktree could not be taken back, further lines `left behind: ...` name what stays and why. For a dev container, `warning: the dev container may be left; ...` before the message names the command that finds it |
 
 Branch and worktree stay after every run that started; remove them before the next run of the same item.
 
+### The logs
+
 The logs of a run are in `.asf-loop/<item-id>/<time>/` in your own checkout, and the command names this folder
 before the first step and at the end. Git ignores it, without a change to your `.gitignore`. The logs stay until
-you delete them. No token is in them.
+you delete them. The token for Claude is masked in them, and nothing else is. Another key can be in a log, for example
+one that stands in the address of `origin` as the user name, or that a command of the dev container prints. So look
+through a log before you give it to others.
 
-- **The log of a step** begins and ends with the line that the terminal shows too: that the step begins, and what
-  came of it after how many seconds. Each line has its time, in UTC. When the step failed, the reason is in it too.
-  In between is what the step did:
+The folder holds:
+
+- **The log of each step**, with the name from [the table of the steps](#the-steps). It begins and ends with a
+  line that the terminal shows too: that the step begins, and what came of it after how many seconds. Each line has
+  its time, in UTC. When the step failed, the reason is in it too. In between is what the step did:
   - Sandbox: which one it is. For a dev container, also what the tool that creates it says, with the output of the
     build and of the commands in the definition.
   - Agent: what it said and its calls of Bash, WebSearch, WebFetch, Agent and Skill. Reading and editing files is not
     in the log. For the implementer, also which of its changes were undone.
   - Gate: its command, all its output and its exit code.
   - Delivery: what was pushed and opened.
-- **The review log**, `review.md`, says what was undone in each turn of the implementer, what the reviewer found
-  and left as doubts, how findings were resolved and what the gate said.
-- **After a refused push or pull request**, the folder also holds what is left to deliver, and the message gives
-  the command for it.
+- **The run log**, `run.log`: the same lines again, of all steps one after the other.
+- **The review log**, `review.md`, which comes with the first turn of the implementer. It says what
+  was undone in each of its turns, what the reviewer found and left as doubts, how findings were resolved and what
+  the gate said.
+- **What is left to deliver**, only after a refused push or pull request. The message gives the command for it.
 
-Some limits:
+### Limits
 
 - Of the repository's own git configuration, the delivery uses only the URL of `origin` and your name
   and email. Settings there such as `core.sshCommand`, `credential.helper` or `remote.origin.pushurl` do not
@@ -300,6 +335,8 @@ Some limits:
   delivered. The files are the same.
 - A run cannot build an item for which the implementer has to change the gate script or a CI file: the
   command undoes that change.
+
+### What a repository says
 
 A repository says in its `AGENTS.md`, or in its `CLAUDE.md` where it has no `AGENTS.md`, what the
 command cannot know:
