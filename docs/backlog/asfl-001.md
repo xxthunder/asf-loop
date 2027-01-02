@@ -180,13 +180,7 @@ node ~/dev/xxthunder/asf-loop/src/main.ts DEMO-002 ~/dev/xxthunder/asf-closed-lo
 
 The first three commands bring asf-loop up to date. The last one is the run: it sets DEMO-002 to In Progress on `develop`, and its only output on standard output is the link to the pull request.
 
-The run prints a line when an agent starts, and nothing while it works or while the gate runs. To follow the agents, use a second terminal once the line `[tester] Started` is there; before that, no log exists:
-
-```bash
-tail -F ~/dev/xxthunder/asf-closed-loop-demo.worktrees/demo-002.runs/*/*.log
-```
-
-The shell looks for the logs only when this starts, so start it again for the next agent.
+To follow the run, copy the command after `follow:`, which the run shows before its first step, into a second terminal. It prints what every step says and ends with the run. Afterwards the log of each step is in `~/dev/xxthunder/asf-closed-loop-demo/.asf-loop/demo-002/<time>/`; the [README](../../README.md#the-logs) says what is in there.
 
 To run it again, close the pull request without merging it, and remove what the run left. The item can stay In Progress:
 
@@ -201,6 +195,8 @@ git branch -D feature/DEMO-002-auto-off
 #### Run 1, 2027-01-01
 
 Result: [pull request 15](https://github.com/xxthunder/asf-closed-loop-demo/pull/15), one commit, 24 files, with asf-loop at `6f8cc66`. All agents ran on Opus 5.5.
+
+The run was before [ASFL-001o](asfl-001o.md), so only some steps have a log, with the old names and in the old folder `asf-closed-loop-demo.worktrees/demo-002.runs/`:
 
 | Step | Time | Log in the folder of the run |
 | --- | --- | --- |
