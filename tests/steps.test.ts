@@ -1,17 +1,17 @@
 // Each step of a run has a log of its own in the author's checkout, and the terminal says which step begins and ends.
 import assert from "node:assert/strict";
-import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
-import { test, type TestContext } from "node:test";
-import { setTimeout } from "node:timers/promises";
+import { test } from "node:test";
 import {
   type Agent,
   assertLogs,
   BRANCH,
   gate,
+  inBackground,
   logFolder,
+  namedLog,
   type Outcome,
   PULL_REQUEST_URL,
   read,
@@ -20,6 +20,7 @@ import {
   stepLogs,
   Target,
   TOKEN_FROM_ENV,
+  until,
 } from "./target.ts";
 
 const FINDS: Partial<Agent> = { says: "<findings>\nThe greeting is too short.\n</findings>" };
@@ -57,28 +58,6 @@ function assertBeginsAndEnds(log: readonly string[], step: string, result: strin
   const last = log.at(-1) ?? "";
   assert.ok(last.startsWith(`step ${step}: ${result} after `), last);
   assert.match(last, / after \d+ s$/);
-}
-
-/** The path of the log the command names for the step it ended in. */
-function namedLog({ output }: Pick<Outcome, "output">): string | undefined {
-  return /^log: (.+)$/m.exec(output)?.[1];
-}
-
-/** Starts a run in the background and gathers what it says. */
-function inBackground(t: TestContext, target: Target): { run: ChildProcess; said: () => string } {
-  const run = target.start(["ABC-001", target.repo]);
-  t.after(() => run.kill("SIGKILL"));
-  let said = "";
-  run.stderr?.setEncoding("utf8").on("data", (chunk: string) => (said += chunk));
-  return { run, said: () => said };
-}
-
-/** Waits until a run in the background has got somewhere, for at most 30 seconds. */
-async function until(what: string, run: ChildProcess, said: () => string, there: () => boolean): Promise<void> {
-  for (let tries = 0; !there(); tries++) {
-    if (tries === 600 || run.exitCode !== null) throw new Error(`the run ended or hangs before ${what}: ${said()}`);
-    await setTimeout(50);
-  }
 }
 
 test("a run without findings leaves a numbered log for each step, the review log and nothing else", (t) => {
@@ -414,10 +393,11 @@ test("while an agent still works, the terminal names its step and its log has wh
   const target = new Target(t, { agents: { tester: { work, saysFirst } } });
 
   // Act
-  const { run, said } = inBackground(t, target);
-  await until("the agent works", run, said, () => existsSync(join(target.root, "works")));
+  const background = inBackground(t, target);
+  const { run, said } = background;
+  await until("the agent works", background, () => existsSync(join(target.root, "works")));
   const log = (): string => stepLog({ output: said() }, "tester");
-  await until("the log has what the agent said", run, said, () => /it is /.test(log()));
+  await until("the log has what the agent said", background, () => /it is /.test(log()));
   const during = lines({ output: said() }, "tester");
 
   // Assert
@@ -431,8 +411,9 @@ test("an interrupt in a gate leaves its log with what it printed and the result,
   const holds = `echo 'before the interrupt'; sleep 0.5; touch @root@/works
 while test -e @root@/works; do sleep 0.2; done`;
   const target = new Target(t, { files: { "scripts/gate": gate(holds) } });
-  const { run, said } = inBackground(t, target);
-  await until("the gate works", run, said, () => existsSync(join(target.root, "works")));
+  const background = inBackground(t, target);
+  const { run, said } = background;
+  await until("the gate works", background, () => existsSync(join(target.root, "works")));
 
   // Act
   run.kill("SIGINT");

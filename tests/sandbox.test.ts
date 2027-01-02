@@ -490,6 +490,20 @@ test("the check fails on a password in the variables of the dev container, and n
   assertNoSecret(author, output);
 });
 
+test("the check shows what a failing create command printed, without the token", IN_A_CONTAINER, async (t) => {
+  // Arrange: the sum tells what the command printed from the command itself, which the tool prints too
+  const author = await Author.create(t, { keys: false });
+  const onCreateCommand = `echo "no package $((40 + 2)) ${TOKEN_FROM_ENV}"; exit 7`;
+  const repo = author.createRepository({ ...DEFINITION, onCreateCommand });
+
+  // Act
+  const outcome = await author.check(repo);
+
+  // Assert
+  assertCannotCheck(author, outcome, /cannot be created/);
+  assert.match(outcome.output, /no package 42 \*\*\*/);
+});
+
 test("the check does not pass where Bubblewrap is missing", async (t) => {
   // Arrange
   const author = await Author.create(t, { keys: true });

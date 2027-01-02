@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { SCRIPTS } from "./backlog.ts";
-import { exec, git, reason } from "./exec.ts";
+import { exec, git, quoted, reason } from "./exec.ts";
 import type { Run } from "./start.ts";
 import type { Write } from "./steps.ts";
 
@@ -33,5 +33,5 @@ function attempt(what: string, leftToRun: string, action: () => string): string 
 }
 
 function shellLine(...words: string[]): string {
-  return words.map((word) => `'${word.replaceAll("'", "'\\''")}'`).join(" ");
+  return words.map(quoted).join(" ");
 }

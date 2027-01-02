@@ -115,8 +115,8 @@ tries these things:
 - To find a variable in the environment that does not belong there. A dev container has variables of its own,
   so there the check looks for the values of your tokens: of every variable whose name says that it holds one.
 
-Each line begins with the result. The check prints no key and no token. Before them, the line `sandbox: ...`
-on standard error says which sandbox is checked.
+Each line begins with the result. The check prints no key and no token. For a dev container, standard error says
+when its creation begins and ends, and after a failure the end of what the tool for it said.
 
 | Line | Meaning |
 | --- | --- |
@@ -134,6 +134,11 @@ The sandbox shows the `.git/config` of the target repository. A run therefore do
 http or https address of `origin` holds a password: use a credential helper instead. Nothing checks the
 rest of that file, so keep keys out of it too, for example in `http.extraHeader`, in the address of
 another remote or as a user name.
+
+The sandbox must not show the [logs](#usage) of the run. Bubblewrap shows every folder on `PATH`, so a run does not
+start when your checkout, or a folder above it, is one of them: take it off `PATH`. Nor does it start when the
+checkout is inside the git directory of its repository, as with a worktree in a bare one. The run asks inside the
+sandbox before it goes on, also in a dev container.
 
 The command starts only on Linux and WSL2, and without a dev container only where Bubblewrap runs. macOS and
 native Windows are not supported.
@@ -229,8 +234,8 @@ The findings and doubts that are left after the last review stand in the pull re
 
 The gate runs in the worktree of the agents, on exactly what is committed: before and after each gate, the
 command takes back changed files and removes new ones. Files that git ignores stay. So the dependencies are
-installed once in a run, by the create commands of the dev container, the first gate or what it calls, and a later gate that installs them again only
-brings them up to date.
+installed once in a run, by the create commands of the dev container, the first gate or what it calls, and a later
+gate that installs them again only brings them up to date.
 
 The item stays In Progress: merging the pull request and closing the item is up to you.
 
@@ -252,10 +257,14 @@ before the first step and at the end. Git ignores it, without a change to your `
 you delete them. No token is in them.
 
 - **The log of a step** begins and ends with the line that the terminal shows too: that the step begins, and what
-  came of it after how many seconds. Each line has its time, in UTC. In between is what an agent said and its
-  calls of Bash, WebSearch, WebFetch, Agent and Skill, or the command of the gate with all its output and its exit code, or what was pushed and opened.
-  When the step failed, the reason is in it too. That an agent reads or edits a file with its own tools for that is
-  not in the log. For the implementer, the log says which of its changes were undone.
+  came of it after how many seconds. Each line has its time, in UTC. When the step failed, the reason is in it too.
+  In between is what the step did:
+  - Sandbox: which one it is. For a dev container, also what the tool that creates it says, with the output of the
+    build and of the commands in the definition.
+  - Agent: what it said and its calls of Bash, WebSearch, WebFetch, Agent and Skill. Reading and editing files is not
+    in the log. For the implementer, also which of its changes were undone.
+  - Gate: its command, all its output and its exit code.
+  - Delivery: what was pushed and opened.
 - **The review log**, `review.md`, says what was undone in each turn of the implementer, what the reviewer found
   and left as doubts, how findings were resolved and what the gate said.
 - **After a refused push or pull request**, the folder also holds what is left to deliver, and the message gives

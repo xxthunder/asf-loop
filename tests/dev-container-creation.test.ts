@@ -6,7 +6,20 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { DEFINITION, ENGINE, gate, read, refuses, refusesDefinition, Target, WITHOUT_CONTAINERS } from "./target.ts";
+import {
+  DEFINITION,
+  ENGINE,
+  gate,
+  logFolder,
+  namedLog,
+  read,
+  refuses,
+  refusesDefinition,
+  stepLog,
+  Target,
+  TOKEN_FROM_ENV,
+  WITHOUT_CONTAINERS,
+} from "./target.ts";
 
 const image = DEFINITION.image;
 const built = { build: { dockerfile: "Dockerfile" }, remoteUser: "node" };
@@ -19,6 +32,24 @@ refusesDefinition(
   { image, onCreateCommand: "mkdir made-by-root && touch made-by-root/file && exit 7" },
   /cannot be created: .*exit 7/,
 );
+
+test("a run that does not start because a create command fails keeps and names the log with its output, and shows no token", { skip: WITHOUT_CONTAINERS }, (t) => {
+  // Arrange: the sum tells what the command printed from the command itself, which the tool prints too
+  const onCreateCommand = 'echo "no package $((40 + 2)) TOKEN"; exit 7'.replace("TOKEN", TOKEN_FROM_ENV);
+  const target = new Target(t, { devContainer: { ...DEFINITION, onCreateCommand }, files: { "scripts/gate": gate() } });
+
+  // Act
+  const outcome = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.equal(outcome.exitCode, 2, outcome.output);
+  assert.match(outcome.output, /^not started: [^]*^log: /m);
+  assert.equal(namedLog(outcome), join(logFolder(outcome), "01-sandbox.log"));
+  assert.match(stepLog(outcome, "sandbox"), /no package 42 \*\*\*[^]*step 1, sandbox: failed/);
+  for (const text of [outcome.output, stepLog(outcome, "sandbox")]) assert.ok(!text.includes(TOKEN_FROM_ENV), text);
+  assert.equal(target.git("status", "--porcelain"), "");
+});
+
 refusesDefinition("when the dev container has no git", built, /git does not start/, {
   ".devcontainer/Dockerfile": `FROM ${image}\nRUN rm /usr/bin/git\n`,
 });
@@ -78,7 +109,7 @@ async function runBehindSilentProxy(
   return { connections, exitCode: run.exitCode, said };
 }
 
-test("a run starts although the proxy leaves the tool for dev containers without an answer once", { skip: WITHOUT_CONTAINERS }, async (t) => {
+test("a run starts although the proxy leaves the tool for dev containers without an answer once, and the log says so", { skip: WITHOUT_CONTAINERS }, async (t) => {
   // Arrange
   const target = new Target(t, { devContainer: DEFINITION, files: { "scripts/gate": "#!/bin/sh\nexit 3\n" } });
 
@@ -88,6 +119,7 @@ test("a run starts although the proxy leaves the tool for dev containers without
   // Assert
   assert.ok(connections > 1, said);
   assert.match(said, /^stopped: the gate is red on the base/m);
+  assert.match(stepLog({ output: said }, "sandbox"), /\bsa(id|ys) nothing\b|\bsilen(t|ce)\b/i);
 });
 
 test("a run starts although the image has to be pulled for longer than the tool says nothing", { skip: WITHOUT_CONTAINERS }, (t) => {

@@ -22,10 +22,11 @@ import {
   type Sandbox,
 } from "@ai-hero/sandcastle";
 import { type Configuration, refuseWhatShowsMore } from "./definition.ts";
-import { reason } from "./exec.ts";
+import { quoted, reason } from "./exec.ts";
 import { CERTIFICATE_PATHS, hasLocalProxy, networkSettings } from "./network.ts";
 import { openSandbox } from "./sandbox.ts";
 import { withoutSecrets } from "./secrets.ts";
+import type { Write } from "./steps.ts";
 
 /** The official tool for dev containers. It reads the definition; nothing here interprets more of it than it must. */
 const TOOL = createRequire(import.meta.url).resolve("@devcontainers/cli/devcontainer.js");
@@ -35,8 +36,6 @@ const ADDED = "/opt/asf-loop";
 const MARK = "ASF_LOOP_COMMAND";
 /** The variables of a shell that say something about that shell alone. */
 const OF_THE_SHELL = ["_", "PWD", "OLDPWD", "SHLVL"];
-/** The end of what the tool printed that is shown when it fails. */
-const SHOWN_CHARACTERS = 10_000;
 
 /** How long the tool may say nothing, on a machine under load too, and how often it is tried. */
 const SILENCE_MS = 60_000;
@@ -126,6 +125,17 @@ export interface DevContainer {
   readonly files: readonly string[];
 }
 
+/** The tool ended with an error. */
+export class ToolError extends Error {
+  /** What it said, which can hold a token. */
+  readonly said: string;
+
+  constructor(why: string, said: string) {
+    super(`the dev container cannot be created: ${why}`);
+    this.said = said;
+  }
+}
+
 /** The path of a program on PATH, with links followed. */
 export function findProgram(name: string): string {
   const folders = (process.env["PATH"] ?? "").split(":");
@@ -138,13 +148,15 @@ export function findProgram(name: string): string {
  * Creates a container of its own from a definition, on a worktree that has the commit to read it from. Throws
  * when the definition could show the container the author's keys, and when the container cannot be created or
  * cannot do the work; there is no container then. Closing the sandbox removes it, and so does the end of this
- * process, whatever ends it.
+ * process, whatever ends it. What the tool says is written down as it comes, and what the commands of the
+ * definition print is in it.
  */
 export async function openDevContainer(
   worktree: string,
   definition: string,
   programs: Programs,
   signal: AbortSignal,
+  write: Write,
 ): Promise<DevContainer> {
   const engine = findEngine();
   const network = networkSettings();
@@ -154,8 +166,10 @@ export async function openDevContainer(
   let sandbox: Sandbox | undefined;
   try {
     const where = ["--workspace-folder", worktree, "--config", join(worktree, definition), "--id-label", label];
-    const read = async (...args: string[]): Promise<Record<string, Configuration>> =>
-      JSON.parse(await runWithoutSilence(["read-configuration", ...where, "--docker-path", engine, ...args], signal));
+    const read = async (...args: string[]): Promise<Record<string, Configuration>> => {
+      const all = ["read-configuration", ...where, "--docker-path", engine, ...args];
+      return JSON.parse(await runWithoutSilence(all, signal, write));
+    };
 
     // First the definition alone, because the tool cannot merge every one that has to be refused.
     const { configuration = {}, workspace = {} } = await read();
@@ -203,11 +217,11 @@ export async function openDevContainer(
       { mode: 0o755 },
     );
     const up = ["up", ...where, "--docker-path", engineFile, "--skip-post-attach"];
-    const { containerId, remoteUser } = JSON.parse(await runWithoutSilence(up, signal, remover));
+    const { containerId, remoteUser } = JSON.parse(await runWithoutSilence(up, signal, write, remover));
     remover.created();
     // The variables as the definition wants them, asked for before an agent can change anything the tool reads.
     const inside = ["--docker-path", engine, "--container-id", containerId];
-    const env = await runTool(["exec", ...where, ...inside, "cat", "/proc/self/environ"], signal);
+    const env = await runTool(["exec", ...where, ...inside, "cat", "/proc/self/environ"], signal, write);
     const defined = variables(env);
     container = new Container(engine, containerId, remoteUser, root, {
       ...defined,
@@ -366,7 +380,12 @@ ${inOrder.map(show).join("\n")}
  * the image and keeps that output to itself, and a limit would end a pull that goes on. The remover is for creating:
  * it ends the tool when the run ends.
  */
-async function runWithoutSilence(args: readonly string[], signal: AbortSignal, remover?: Remover): Promise<string> {
+async function runWithoutSilence(
+  args: readonly string[],
+  signal: AbortSignal,
+  write: Write,
+  remover?: Remover,
+): Promise<string> {
   for (let tries = 1; ; tries++) {
     const silence = new AbortController();
     let timer = setTimeout(() => silence.abort(), SILENCE_MS);
@@ -374,7 +393,7 @@ async function runWithoutSilence(args: readonly string[], signal: AbortSignal, r
     let over = false;
     let group: number | undefined;
     try {
-      return await runTool(args, AbortSignal.any([signal, silence.signal]), {
+      return await runTool(args, AbortSignal.any([signal, silence.signal]), write, {
         // Without a remover the tool is ended by runTool, whatever ends it.
         started: remover && ((pid) => remover.creating((group = pid))),
         said: (text) => {
@@ -388,6 +407,8 @@ async function runWithoutSilence(args: readonly string[], signal: AbortSignal, r
     } catch (error) {
       if (signal.aborted || !silence.signal.aborted) throw error;
       if (group !== undefined) process.kill(-group, "SIGKILL");
+      const given = `try ${tries} of ${SILENT_TRIES} is given up`;
+      write(`the tool for dev containers said nothing for ${SILENCE_MS / 1000} s: ${given}\n`);
       if (tries === SILENT_TRIES) {
         throw new Error(
           "the tool for dev containers does not go on: " +
@@ -404,14 +425,18 @@ async function runWithoutSilence(args: readonly string[], signal: AbortSignal, r
 interface Progress {
   /** Gets the number of the process group, whose end is up to the caller then. */
   readonly started?: (group: number) => void;
-  /** Gets everything the tool has said so far. */
+  /** Gets everything the tool has said so far, each time it says more. */
   readonly said?: (text: string) => void;
 }
 
-/** Runs the tool in a process group of its own and returns what it printed for programs. */
+/**
+ * Runs the tool in a process group of its own and returns what it printed for programs. That is not written down: it
+ * can hold the variables of the container.
+ */
 async function runTool(
   args: readonly string[],
   signal: AbortSignal,
+  write: Write,
   { started, said: heard }: Progress = {},
 ): Promise<string> {
   signal.throwIfAborted();
@@ -427,6 +452,7 @@ async function runTool(
   child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
   child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
     said += chunk;
+    write(chunk);
     heard?.(said);
   });
   // Not `close`: what the tool started can hold its output open.
@@ -438,8 +464,7 @@ async function runTool(
   const [exitCode] = await exited;
   await new Promise((resolve) => setImmediate(resolve));
   if (exitCode === 0) return stdout;
-  process.stderr.write(`${said.slice(-SHOWN_CHARACTERS).trimEnd()}\n`);
-  throw new Error(`the dev container cannot be created: ${toolReason(stdout) ?? `exit code ${exitCode}`}`);
+  throw new ToolError(toolReason(stdout) ?? `exit code ${exitCode}`, said);
 }
 
 function toolReason(stdout: string): string | undefined {
@@ -551,11 +576,6 @@ exec ${engine} run $network ${variables.map((variable) => `--env ${quoted(variab
 function mountValue({ source, target, readonly }: Mount): string {
   const fields = ["type=bind", `source=${source}`, `target=${target}`, ...(readonly ? ["readonly"] : [])];
   return fields.map((field) => (/[",]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field)).join(",");
-}
-
-/** As one word for a shell. */
-function quoted(text: string): string {
-  return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
 function targetOf(workspaceMount: string | undefined): string | undefined {

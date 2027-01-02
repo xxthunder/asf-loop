@@ -1,6 +1,6 @@
 // How the dev container of a run ends, and that it is a container of this run alone.
 import assert from "node:assert/strict";
-import { type ChildProcess, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rmdirSync, writeFileSync } from "node:fs";
@@ -10,12 +10,15 @@ import { test, type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import {
   assertNothingDelivered,
+  CREATION_SECONDS,
   DEFINITION,
   engine,
   ENGINE,
   gate,
+  inBackground,
   read,
   Target,
+  until,
   WITHOUT_CONTAINERS,
 } from "./target.ts";
 
@@ -28,14 +31,6 @@ const WRITES = "mkdir made-by-root; touch made-by-root/file";
 /** For a run to end after a signal, and for a whole run: a fault must not hold up the tests for ever. */
 const END_TIMEOUT_MS = 90_000;
 const RUN_TIMEOUT_MS = 400_000;
-
-/** Waits until a run in the background has got somewhere. */
-async function until(what: string, run: ChildProcess, there: () => boolean): Promise<void> {
-  for (let tries = 0; !there(); tries++) {
-    if (tries === 3000 || run.exitCode !== null) throw new Error(`the run ended or hangs before ${what}`);
-    await setTimeout(100);
-  }
-}
 
 /**
  * What is left of a run a short time after its end, containers and files of another user: a command that was
@@ -55,14 +50,6 @@ function buildImage(t: TestContext, target: Target, image: string, steps: string
   for (const [name, content] of Object.entries(files)) writeFileSync(join(folder, name), content, { mode: 0o755 });
   t.after(() => spawnSync(ENGINE ?? "docker", ["rmi", "--force", image]));
   engine("build", "--quiet", "--tag", image, folder);
-}
-
-function inBackground(t: TestContext, target: Target, cwd?: string): { run: ChildProcess; said: () => string } {
-  const run = target.start(["ABC-001", target.repo], {}, cwd);
-  t.after(() => run.kill("SIGKILL"));
-  let said = "";
-  run.stderr?.setEncoding("utf8").on("data", (chunk: string) => (said += chunk));
-  return { run, said: () => said };
 }
 
 test("a stop removes the container, and nothing is delivered", IN_A_CONTAINER, (t) => {
@@ -102,8 +89,9 @@ for (const signal of ["SIGINT", "SIGKILL"] as const) {
       devContainer: AS_ROOT,
       files: { "scripts/gate": gate(`${WRITES}; touch @root@/gate-runs; ${HOLDS}`) },
     });
-    const { run } = inBackground(t, target);
-    await until("the gate", run, () => existsSync(join(target.notes, "gate-runs")));
+    const background = inBackground(t, target);
+    const { run } = background;
+    await until("the gate", background, () => existsSync(join(target.notes, "gate-runs")), CREATION_SECONDS);
     const during = target.containers();
 
     // Act
@@ -124,8 +112,9 @@ test("a killed run leaves no container behind when the folder it was started in 
     files: { "scripts/gate": gate(`touch @root@/gate-runs; ${HOLDS}`) },
   });
   const startedIn = mkdtempSync(join(tmpdir(), "asf-loop-test-"));
-  const { run } = inBackground(t, target, startedIn);
-  await until("the gate", run, () => existsSync(join(target.notes, "gate-runs")));
+  const background = inBackground(t, target, { cwd: startedIn });
+  const { run } = background;
+  await until("the gate", background, () => existsSync(join(target.notes, "gate-runs")), CREATION_SECONDS);
 
   // Act
   rmdirSync(startedIn);
@@ -143,8 +132,9 @@ test("a run interrupted while its container is created does not start and leaves
     files: { "scripts/gate": gate() },
   });
   const before = target.state();
-  const { run, said } = inBackground(t, target);
-  await until("the create command", run, () => existsSync(join(target.notes, "creating")));
+  const background = inBackground(t, target);
+  const { run, said } = background;
+  await until("the create command", background, () => existsSync(join(target.notes, "creating")), CREATION_SECONDS);
 
   // Act
   run.kill("SIGINT");
@@ -165,8 +155,9 @@ test("a run interrupted while root writes files into the worktree does not start
     files: { "scripts/gate": gate() },
   });
   const before = target.state();
-  const { run, said } = inBackground(t, target);
-  await until("the create command", run, () => existsSync(join(target.notes, "creating")));
+  const background = inBackground(t, target);
+  const { run, said } = background;
+  await until("the create command", background, () => existsSync(join(target.notes, "creating")), CREATION_SECONDS);
 
   // Act
   run.kill("SIGINT");

@@ -10,8 +10,8 @@ import { git, reason } from "./exec.ts";
 import { removeIfEmpty } from "./files.ts";
 import { readGeneralRubric } from "./rubric.ts";
 import { readDelivery, readGate, readRubric, RULE_PATHS } from "./rules.ts";
-import { chooseSandbox, type Opened } from "./run-sandbox.ts";
-import type { Steps } from "./steps.ts";
+import { chooseSandbox, type Opened, refuseShownLogs } from "./run-sandbox.ts";
+import type { Steps, Write } from "./steps.ts";
 
 /** What the parts after the start work with. */
 export interface Run {
@@ -78,7 +78,13 @@ export async function start(itemId: string, repoPath: string, steps: Steps, sign
     git(repo, "branch", "--no-track", branch, base);
     try {
       git(repo, "worktree", "add", "--quiet", worktree, branch);
-      opened = await steps.run("sandbox", open, () => "ready");
+      const openWithoutLogs = async (write: Write): Promise<Opened> => {
+        // Noted before the question, so that a refusal closes it below.
+        opened = await open(write);
+        await refuseShownLogs(opened.sandbox, steps.folder, signal);
+        return opened;
+      };
+      opened = await steps.run("sandbox", openWithoutLogs, () => "ready");
       signal.throwIfAborted();
       base = await settleBase(repo, item, { defaultBranch, tip }, base, worktree, signal);
     } catch (error) {

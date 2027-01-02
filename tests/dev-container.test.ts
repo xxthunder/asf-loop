@@ -3,17 +3,21 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  CREATION_SECONDS,
   DEFINITION,
   DEFINITION_FILE,
   gate,
+  inBackground,
   PULL_REQUEST_URL,
   read,
+  stepLog,
   Target,
   TOKEN_FROM_ENV,
+  until,
   WITHOUT_CONTAINERS,
 } from "./target.ts";
 
@@ -236,4 +240,81 @@ test("a repository with one definition in a folder of its own is built with that
 
   // Assert
   assert.match(output, /^node$/m);
+});
+
+test("the log of the sandbox has what the commands of the definition print, without a token or a variable of the container", IN_A_CONTAINER, (t) => {
+  // Arrange: the sums tell what a command printed from the command itself, which the tool prints too
+  const target = new Target(t, {
+    devContainer: {
+      ...DEFINITION,
+      initializeCommand: `echo "outside $((40 + 2)) ${TOKEN_FROM_ENV}"`,
+      onCreateCommand: `echo "inside $((50 + 3)) ${TOKEN_FROM_ENV}"; echo "a warning $((60 + 4))" >&2`,
+      // The tool prints the definition too, but only the variables of the container have the version in place.
+      remoteEnv: { MADE_INSIDE: "node-${containerEnv:NODE_VERSION}-inside" },
+    },
+    files: { "scripts/gate": "#!/bin/sh\necho \"$MADE_INSIDE\"\nexit 3\n" },
+  });
+
+  // Act
+  const outcome = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.match(outcome.output, /^stopped: the gate is red on the base/m);
+  const log = stepLog(outcome, "sandbox");
+  for (const printed of ["outside 42 ***", "inside 53 ***", "a warning 64"]) assert.ok(log.includes(printed), log);
+  assert.ok(!log.includes(TOKEN_FROM_ENV), log);
+  const madeInside = /node-\d[\d.]*-inside/;
+  assert.match(stepLog(outcome, "gate-base"), madeInside);
+  assert.doesNotMatch(log, madeInside);
+});
+
+test("the log of the sandbox has what a create command printed while the next one still runs", IN_A_CONTAINER, async (t) => {
+  // Arrange: the second command waits for a file, longer than this test waits for the log
+  const target = new Target(t, {
+    devContainer: {
+      ...DEFINITION,
+      onCreateCommand: 'echo "the first $((40 + 2))"',
+      postCreateCommand: `touch @root@/waits
+for i in $(seq 600); do test ! -e @root@/goes-on || break; sleep 0.1; done
+echo "the second $((50 + 3))"`,
+    },
+    files: { "scripts/gate": "#!/bin/sh\nexit 3\n" },
+  });
+
+  // Act
+  const background = inBackground(t, target);
+  const { run, said } = background;
+  await until("the second command", background, () => existsSync(join(target.notes, "waits")), CREATION_SECONDS);
+  const log = (): string => stepLog({ output: said() }, "sandbox");
+  await until("the log has what the first command printed", background, () => log().includes("the first 42"));
+  const during = log();
+  writeFileSync(join(target.notes, "goes-on"), "");
+  await once(run, "close", { signal: AbortSignal.timeout(CREATION_SECONDS * 1000) });
+
+  // Assert
+  assert.doesNotMatch(during, /the second 53|step 1, sandbox: ready/);
+  assert.match(log(), /the second 53[^]*step 1, sandbox: ready/);
+});
+
+test("neither the gate nor an agent in the dev container finds the logs of the run", IN_A_CONTAINER, (t) => {
+  // Arrange: the repository is two folders above the notes; its git directory is there inside
+  const look = "ls -A @root@/../..";
+  const target = new Target(t, {
+    devContainer: DEFINITION,
+    files: { "scripts/gate": gate(`echo 'the gate looks'; ${look} > @root@/gate.sees`) },
+    agents: { tester: { work: `${look} > @root@/agent.sees`, says: "<question>Which language?</question>" } },
+  });
+
+  // Act
+  const outcome = target.run(["ABC-001", target.repo]);
+
+  // Assert
+  assert.match(outcome.output, /^stopped: the tester asks/m);
+  assert.match(stepLog(outcome, "gate-base"), /the gate looks/);
+  assert.ok(existsSync(join(target.repo, ".asf-loop")));
+  for (const who of ["gate", "agent"]) {
+    const seen = lines(target.notes, `${who}.sees`);
+    assert.ok(seen.includes(".git"), `${who}: ${seen}`);
+    assert.ok(!seen.includes(".asf-loop"), `${who}: ${seen}`);
+  }
 });

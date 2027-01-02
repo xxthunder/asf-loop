@@ -22,6 +22,11 @@ export function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** As one word for a shell. */
+export function quoted(text: string): string {
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
 /** Runs git in a directory, without the hooks of the repository. */
 export function git(dir: string, ...args: string[]): string {
   return exec("git", ["-C", dir, "-c", `core.hooksPath=${devNull}`, ...args]).trimEnd();

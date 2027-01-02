@@ -6,8 +6,8 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import type { Sandbox } from "@ai-hero/sandcastle";
 import { claudeAgent } from "./agent.ts";
-import { listDefinitionPlaces } from "./definition.ts";
-import type { Programs } from "./dev-container.ts";
+import { findDefinition, listDefinitionPlaces } from "./definition.ts";
+import { type Programs, ToolError } from "./dev-container.ts";
 import { git, reason } from "./exec.ts";
 import { remove } from "./files.ts";
 import { networkSettings } from "./network.ts";
@@ -53,6 +53,9 @@ const NO_SSH_AGENT = ["ENOENT", "ECONNREFUSED"];
 /** More than the time limits inside the probe add up to. */
 const PROBE_TIMEOUT_MS = 60_000;
 
+/** The end of what the tool for dev containers said that is shown when it fails. */
+const SHOWN_CHARACTERS = 10_000;
+
 /** One of the two ways something runs in the sandbox. */
 interface Way {
   readonly who: "the gate" | "an agent";
@@ -91,6 +94,8 @@ async function main(): Promise<number> {
     process.stdout.write(`${lines.join("\n")}\n`);
     return lines.some((line) => line.startsWith("FAILED")) ? EXIT_FAILED : EXIT_HIDDEN;
   } catch (error) {
+    // No log has it here.
+    if (error instanceof ToolError) console.error(masked(error.said, tokens).slice(-SHOWN_CHARACTERS).trimEnd());
     console.error(`cannot check: ${masked(reason(error), tokens)}`);
     return EXIT_CANNOT_CHECK;
   }
@@ -123,7 +128,13 @@ async function check(repo: string | undefined, tokens: Record<string, string>): 
       secrets: Object.values({ ...secrets(process.env), ...tokens }).filter(isLong).map(fingerprint),
     });
     const open = chooseSandbox(checkout, definitionEntries, () => programs, new AbortController().signal);
-    const opened = await open((text) => process.stderr.write(text));
+    const definition = findDefinition(definitionEntries);
+    if (definition !== undefined) console.error(`creating the dev container of ${definition}`);
+    const began = Date.now();
+    const opened = await open(() => {});
+    if (definition !== undefined) {
+      console.error(`the dev container is ready after ${Math.round((Date.now() - began) / 1000)} s`);
+    }
     await using sandbox = opened.sandbox;
     const network = Object.keys(networkSettings().env);
     const gate = await asTheGate(sandbox);

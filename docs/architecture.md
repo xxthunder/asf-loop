@@ -101,7 +101,7 @@ code.
 | Review log | `review-log.ts` | Writes down what came of each turn of the implementer, of each review and of the gate after them |
 | Steps | `steps.ts` | Numbers the steps of a run, says on the terminal when each begins and ends, and writes the log of each into the author's checkout, with the token masked |
 | Gate | `gate.ts` | Runs the gate of the target repository in the sandbox of the agents, and passes on its command, output and exit code |
-| Sandbox | `run-sandbox.ts`, `sandbox.ts`, `dev-container.ts`, `definition.ts`, `network.ts` | Chooses the dev container or Bubblewrap, refuses a definition that could show the author's keys, creates and removes the container, and says which proxy and certificate settings go in |
+| Sandbox | `run-sandbox.ts`, `sandbox.ts`, `dev-container.ts`, `definition.ts`, `network.ts` | Chooses the dev container or Bubblewrap, refuses a definition that could show the author's keys, creates and removes the container, and says which proxy and certificate settings go in. Passes on what the tool for dev containers says, and refuses a sandbox that shows the logs |
 | Delivery clone | `clone.ts` | The script's own copy of the repository, which no sandbox sees: takes over the agents' commits and folds them into one |
 | Delivery | `pull-request.ts`, `evidence.ts` | Writes the evidence package, pushes the commit and opens the pull request. After a refusal it says which command is left to run |
 | Sandbox check | `check-sandbox.ts`, `sandbox-probe.ts` | Shows on the author's machine that the sandbox hides the keys |
@@ -109,8 +109,8 @@ code.
 The other files are helpers: `backlog.ts` reads and changes items through the plugin's `backlog.py`,
 `rules.ts` reads the lines in the rule file and finds the rubric of the repository, `rubric.ts` reads the
 general one, `token.ts` finds the token for Claude and masks it in what the run shows or keeps,
-`secrets.ts` tells by its name whether a variable holds a key, `exec.ts` runs programs, `files.ts` helps with files and folders,
-`text.ts` makes what an agent wrote safe to stand in a text of the script.
+`secrets.ts` tells by its name whether a variable holds a key, `exec.ts` runs programs, `files.ts` helps with
+files and folders, `text.ts` makes what an agent wrote safe to stand in a text of the script.
 
 [Sandcastle](https://github.com/mattpocock/sandcastle) starts the agents and provides the Bubblewrap sandbox.
 [`@devcontainers/cli`](https://github.com/devcontainers/cli) creates a dev container; it runs as a program of
@@ -153,9 +153,10 @@ flowchart TD
     lastGate -->|red after two rounds| stopped
 ```
 
-- **Can the run start?** The repository has a dev container the run accepts, or Bubblewrap works; there is a token for Claude, the item is a story that is Open or
-  In Progress, the repository names its gate and a known delivery, a rubric it names is a file in it, the
-  submodules of asf-loop are there, and no branch or worktree of an earlier run is in the way.
+- **Can the run start?** The repository has a dev container the run accepts, or Bubblewrap works; there is a token
+  for Claude, the item is a story that is Open or In Progress, the repository names its gate and a known delivery, a
+  rubric it names is a file in it, the submodules of asf-loop are there, and no branch or worktree of an earlier run
+  is in the way.
 - **Setting the item to In Progress** is a commit on the default branch. It is pushed as the last part of
   the start, after the dev container is there, so that whatever fails before leaves the remote as it was. An
   item that is already In Progress needs no commit and no push.
@@ -171,13 +172,14 @@ flowchart TD
 - **The start reads from a temporary worktree that holds only what it needs**: the backlog, the rule file, the
   gate script, the rubric, and what links among them lead to. Its size does not depend on that of the
   repository.
-- **An interrupt during the start** takes everything back except the log of the sandbox, and the run is not started. Once the remote has
-  taken the pull of an Open item, the start is not given up any more, and an interrupt is a stop, as it is later.
-  For an item In Progress, the last look at the default branch is that point.
-  Each thing is taken back on its own, and the message names the reason of the start first. What cannot be taken
-  back, the worktree or the branch, follows in lines `left behind: ...` with the reason of each. For a dev
-  container that cannot be removed, `warning: the dev container may be left; ...` stands before the message, with
-  the command that finds it.
+- **An interrupt during the start** takes everything back except the log of the sandbox, and the run is not
+  started. Once the remote has taken the pull of an Open item, the start is not given up any more, and an interrupt
+  is a stop, as it is later. For an item In Progress, the last look at the default branch is that point. Each thing
+  is taken back on its own, and the message names the reason of the start first. What cannot be taken back, the
+  worktree or the branch, follows in lines `left behind: ...` with the reason of each. For a dev container that
+  cannot be removed, `warning: the dev container may be left; ...` stands before the message, with the command that
+  finds it. Only `main.ts` listens to signals: it takes away the listeners of Sandcastle, which would end the process
+  before anything is taken back. What Sandcastle cleans up when the process exits stays.
 - **The gate runs three times, and once more for each fix round**, in the worktree and the sandbox of the
   agents. Before each gate the script puts the worktree on the commit to judge, as it does after a review, so
   a file that is not committed cannot make it green. Afterwards it does the same again, so that nothing the
@@ -287,6 +289,10 @@ sequenceDiagram
 - **The tool interprets the definition.** The script reads its answer to refuse a run, and otherwise only adds
   to the command with which the tool starts the container. For this the tool gets a script in place of Docker or
   Podman, because its own option for mounts knows no read-only ones.
+- **What the tool says goes into the log of the sandbox** as it comes, for every call. The output of the
+  build and of the commands in the definition is in it. What the tool prints for programs, on standard output, stays
+  out, because it can hold the variables of the container. The check of the sandbox has no log: it shows the end of
+  what the tool said when the tool fails.
 - **The tool runs only before the first agent.** It would read the definition from the worktree, where an agent
   can write. After that, each command goes straight to Docker or Podman, with the variables that the tool found.
 - **The container sees** the worktree where the definition wants it, the git directory of the repository at its
@@ -319,7 +325,8 @@ sequenceDiagram
   minute of silence counts, as the tool says a line for each feature before it asks. This holds until the tool
   cannot read the image at its registry: it then pulls the image without showing how far it is, and that may take
   as long as it needs. Creating, only the silence at the start counts, because a build can be silent for long. A try
-  that is given up ends the tool and all it started. After three tries the run does not start.
+  that is given up ends the tool and all it started, and is a line in the log. After three tries the run does not
+  start.
 - **The default branch can move while the container is created.** When the run goes onto the new tip, as
   [above](#a-run), the files change in the worktree that the container already shows. The definition is still
   the one it was created from, because a change to it is one after which the run does not start.
@@ -334,6 +341,7 @@ flowchart LR
         token["Token for Claude"]
         clone["Delivery clone"]
         origin["origin and forge"]
+        logs["Logs of the run"]
     end
     subgraph inside["Sandbox of the run"]
         claude["Tester, implementer, reviewer<br/>with their sessions"]
@@ -352,12 +360,14 @@ flowchart LR
     gate -->|exit code and output| script
     keys -->|used by git and the forge's program| script
     clone -->|push| origin
+    script -->|writes| logs
 ```
 
 | | Agents | Gate |
 | --- | --- | --- |
 | Token for Claude | yes, as a variable | not as a variable, see below |
 | The author's keys | no, see below | no, see below |
+| The logs of the run | no, see below | no, see below |
 | Proxy and certificate settings | yes | yes |
 | Can write to | the worktree, and commits and branches in the author's repository | the same |
 | Home and `/tmp` | empty at first, or as the dev container has them; shared by all agents and gates of the run, gone afterwards; the home keeps the sessions of Claude Code for the rounds | the same |
@@ -388,8 +398,10 @@ flowchart LR
   output of the gate, before it is shown, kept or given to an agent. A log gets only whole lines, so that no part of a
   token is on the disk before the rest of it came. An agent can read the token, and nothing searches the files it
   commits.
-- **No sandbox shows the logs.** They are in the author's checkout, and a sandbox shows only the worktree of the
-  run and the git directory of the repository.
+- **No sandbox shows the logs.** They are in the author's checkout, and of the repository a sandbox shows only the
+  worktree of the run and the git directory. Something else can still show the checkout, such as a folder on `PATH`
+  that holds it. So the start asks inside, as soon as the sandbox is open, whether the folder of the run is there.
+  When it is, or when the sandbox gives no answer, the sandbox is closed again and the run does not start.
 
 ## Glossary
 

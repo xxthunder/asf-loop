@@ -18,6 +18,8 @@ const EXIT_DELIVERED = 0;
 const EXIT_STOPPED = 1;
 const EXIT_NOT_STARTED = 2;
 
+const SIGNALS: readonly (string | symbol)[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+
 /** The delivery clone, in the folder of the run. */
 const CLONE = "clone";
 /** The text of the pull request, next to the clone. */
@@ -40,9 +42,15 @@ async function main(args: readonly string[]): Promise<number> {
     steps?.interrupt();
     interrupt.abort(new Error("it was interrupted"));
   };
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => interrupted());
+  for (const signal of SIGNALS) process.on(signal, () => interrupted());
+  // Sandcastle listens too while it has something open, and ends the process at once: a start could take nothing
+  // back then. It adds its listeners whenever it opens the first thing, so each one goes as it comes. What it cleans
+  // up when the process exits stays.
+  process.on("newListener", (event, listener) => {
+    if (SIGNALS.includes(event)) queueMicrotask(() => process.off(event, listener));
+  });
   let started: Started;
-  let tokens: Record<string, string>;
+  let tokens: Record<string, string> = {};
   try {
     // Before the start, so that a run without a token or with refused settings changes nothing.
     networkSettings();
@@ -50,7 +58,8 @@ async function main(args: readonly string[]): Promise<number> {
     steps = new Steps(tokens);
     started = await start(itemId, repoPath, steps, interrupt.signal);
   } catch (error) {
-    console.error(`not started: ${reason(error)}`);
+    // A reason can quote a command of the dev container.
+    console.error(`not started: ${masked(reason(error), tokens)}`);
     if (steps?.failed) sayLastLog(steps);
     return EXIT_NOT_STARTED;
   }

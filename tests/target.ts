@@ -17,6 +17,7 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 const MAIN = join(import.meta.dirname, "..", "src", "main.ts");
 const FAKES = join(import.meta.dirname, "fakes");
@@ -26,6 +27,8 @@ const ROOT = "@root@";
 const RUN_TIMEOUT_MS = 120_000;
 /** The same for a run that creates a dev container. */
 const CONTAINER_RUN_TIMEOUT_MS = 400_000;
+/** For a run in the background to create its dev container. */
+export const CREATION_SECONDS = 300;
 
 export const GREEN = "#!/bin/sh\nexit 0\n";
 
@@ -500,6 +503,39 @@ export class Target {
   }
 }
 
+/** A run that goes on while the test looks at it. */
+export interface Background {
+  readonly run: ChildProcess;
+  /** What it has said on standard error so far. */
+  readonly said: () => string;
+}
+
+/** Starts a run in the background and gathers what it says. */
+export function inBackground(
+  t: TestContext,
+  target: Target,
+  { env, cwd }: { readonly env?: NodeJS.ProcessEnv; readonly cwd?: string } = {},
+): Background {
+  const run = target.start(["ABC-001", target.repo], env, cwd);
+  t.after(() => run.kill("SIGKILL"));
+  let said = "";
+  run.stderr?.setEncoding("utf8").on("data", (chunk: string) => (said += chunk));
+  return { run, said: () => said };
+}
+
+/** Waits until a run in the background has got somewhere. The creation of a dev container needs more time. */
+export async function until(
+  what: string,
+  { run, said }: Background,
+  there: () => boolean,
+  seconds = 30,
+): Promise<void> {
+  for (const end = Date.now() + seconds * 1000; !there(); ) {
+    if (Date.now() > end || run.exitCode !== null) throw new Error(`the run ended or hangs before ${what}: ${said()}`);
+    await setTimeout(50);
+  }
+}
+
 interface Refusal extends TargetOptions {
   /** Prepares the target further; returns what differs in the environment of the run. */
   readonly arrange?: (target: Target) => NodeJS.ProcessEnv | void;
@@ -567,6 +603,11 @@ export function stepLog(outcome: Printed, step: string): string {
   assert.ok(file !== undefined, `no log of ${step}: ${readdirSync(logFolder(outcome)).join(", ")}`);
   assert.deepEqual(others, []);
   return read(logFolder(outcome), file);
+}
+
+/** The path of the log the command names for the step it ended in. */
+export function namedLog({ output }: Printed): string | undefined {
+  return /^log: (.+)$/m.exec(output)?.[1];
 }
 
 /** The command said where the logs are, in the author's checkout, and each agent that ran has one there. */
